@@ -1,0 +1,408 @@
+package com.coffin299.unifiedstorage.networkpacket;
+
+import com.coffin299.unifiedstorage.blockentity.StorageInterfaceBlockEntity;
+import com.coffin299.unifiedstorage.crafting.CraftingPattern;
+import com.coffin299.unifiedstorage.crafting.CraftingService;
+import com.coffin299.unifiedstorage.data.NetworkSavedData;
+import com.coffin299.unifiedstorage.filter.StorageFilter;
+import com.coffin299.unifiedstorage.menu.CraftingTerminalMenu;
+import com.coffin299.unifiedstorage.menu.StorageTerminalMenu;
+import com.coffin299.unifiedstorage.network.NetworkGraph;
+import com.coffin299.unifiedstorage.network.NetworkLookup;
+import com.coffin299.unifiedstorage.network.NetworkOverlayService;
+import com.coffin299.unifiedstorage.network.NetworkRuntime;
+import com.coffin299.unifiedstorage.network.StorageNetwork;
+import com.coffin299.unifiedstorage.network.StorageRecord;
+import com.coffin299.unifiedstorage.storage.ItemStackKey;
+import com.coffin299.unifiedstorage.storage.StorageAdapter;
+import com.coffin299.unifiedstorage.storage.StorageAdapterFactory;
+import com.coffin299.unifiedstorage.storage.StorageStatus;
+import com.coffin299.unifiedstorage.storage.VirtualInventoryCache;
+import com.coffin299.unifiedstorage.storage.VirtualInventoryEntry;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+/**
+ * サーバー側で全操作を検証する。
+ */
+public final class ServerPayloadHandler {
+    private ServerPayloadHandler() {
+    }
+
+    public static void handle(C2STerminalPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            Player player = context.player();
+            if (!(player instanceof ServerPlayer serverPlayer)) {
+                return;
+            }
+            StorageNetwork network = NetworkLookup.get(serverPlayer.server, payload.networkId());
+            if (network == null) {
+                return;
+            }
+            if (!network.canAccess(serverPlayer.getUUID())) {
+                serverPlayer.displayClientMessage(Component.translatable("message.unifiedstorage.denied"), true);
+                return;
+            }
+            if (!isNear(serverPlayer, payload.pos())) {
+                return;
+            }
+            apply(serverPlayer, network, payload);
+            sync(serverPlayer, network, viewOf(serverPlayer));
+        });
+    }
+
+    private static boolean isNear(ServerPlayer player, BlockPos pos) {
+        return player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 64.0;
+    }
+
+    private static ViewState viewOf(ServerPlayer player) {
+        if (player.containerMenu instanceof StorageTerminalMenu menu) {
+            return menu.view();
+        }
+        if (player.containerMenu instanceof CraftingTerminalMenu menu) {
+            return menu.view();
+        }
+        return new ViewState();
+    }
+
+    private static void apply(ServerPlayer player, StorageNetwork network, C2STerminalPayload payload) {
+        ViewState view = viewOf(player);
+        switch (payload.action()) {
+            case REQUEST_SYNC -> {
+            }
+            case SET_PAGE -> view.page = Math.max(0, payload.intValue());
+            case SET_SEARCH -> view.search = payload.text();
+            case SET_SORT -> view.sort = SortMode.values()[Math.floorMod(payload.intValue(), SortMode.values().length)];
+            case SET_VIEW_FILTER -> view.filter = ViewFilter.values()[Math.floorMod(payload.intValue(), ViewFilter.values().length)];
+            case EXTRACT_STACK -> extract(player, network, payload.key(), stackSize(payload.key()));
+            case EXTRACT_ONE -> extract(player, network, payload.key(), 1);
+            case EXTRACT_ALL -> extract(player, network, payload.key(), Integer.MAX_VALUE);
+            case INSERT_SLOT -> insertSlot(player, network, payload.index());
+            case INSERT_ALL -> insertAll(player, network);
+            case UNLINK_STORAGE -> unlink(player, network, payload);
+            case SET_PRIORITY -> setPriority(network, payload);
+            case RENAME -> {
+                if (network.owner().equals(player.getUUID())) {
+                    network.setName(payload.text());
+                    NetworkSavedData.get(player.server).markDirty();
+                }
+            }
+            case TOGGLE_PUBLIC -> {
+                if (network.owner().equals(player.getUUID())) {
+                    network.setPubliclyAccessible(!network.publiclyAccessible());
+                    NetworkSavedData.get(player.server).markDirty();
+                    NetworkOverlayService.syncAll(player.server);
+                }
+            }
+            case DISCONNECT -> {
+                if (network.owner().equals(player.getUUID()) && payload.index() >= 0 && payload.index() < network.connections().size()) {
+                    UUID other = network.connections().get(payload.index());
+                    NetworkGraph.disconnect(NetworkSavedData.get(player.server), network.id(), other);
+                }
+            }
+            case OPEN_CRAFT -> openCraft(player, payload.pos());
+            case SAVE_PATTERN -> savePattern(player, network);
+            case CRAFT_PATTERN -> craftPattern(player, network, payload.index());
+            case DELETE_PATTERN -> {
+                if (payload.index() >= 0 && payload.index() < network.patterns().size()) {
+                    network.patterns().remove(payload.index());
+                    NetworkSavedData.get(player.server).markDirty();
+                }
+            }
+            case SET_STORAGE_FILTER -> setFilter(network, payload);
+            case SET_INTERFACE -> setInterface(player, payload);
+        }
+    }
+
+    private static int stackSize(ItemStackKey key) {
+        if (key == null) {
+            return 0;
+        }
+        return key.prototype().getMaxStackSize();
+    }
+
+    private static void extract(ServerPlayer player, StorageNetwork network, ItemStackKey key, int amount) {
+        if (key == null || amount <= 0) {
+            return;
+        }
+        ItemStack extracted = NetworkRuntime.transfer().extract(player.server, network.id(), key, amount);
+        if (extracted.isEmpty()) {
+            return;
+        }
+        ItemStack leftover = extracted.copy();
+        player.getInventory().add(leftover);
+        if (!leftover.isEmpty()) {
+            // 入りきらなければ戻す
+            NetworkRuntime.transfer().insert(player.server, network.id(), leftover);
+        }
+    }
+
+    /**
+     * Menu の Shift クリックから呼ぶ収納入口。
+     */
+    public static void insertFromMenu(ServerPlayer player, UUID networkId, BlockPos pos, int slot) {
+        StorageNetwork network = NetworkLookup.get(player.server, networkId);
+        if (network == null || !network.canAccess(player.getUUID()) || !isNear(player, pos)) {
+            return;
+        }
+        insertSlot(player, network, slot);
+    }
+
+    private static void insertSlot(ServerPlayer player, StorageNetwork network, int slot) {
+        if (slot < 0 || slot >= player.getInventory().getContainerSize()) {
+            return;
+        }
+        ItemStack stack = player.getInventory().getItem(slot);
+        if (stack.isEmpty()) {
+            return;
+        }
+        ItemStack leftover = NetworkRuntime.transfer().insert(player.server, network.id(), stack.copy());
+        player.getInventory().setItem(slot, leftover);
+    }
+
+    private static void insertAll(ServerPlayer player, StorageNetwork network) {
+        for (int i = 0; i < player.getInventory().items.size(); i++) {
+            insertSlot(player, network, i);
+        }
+    }
+
+    private static void unlink(ServerPlayer player, StorageNetwork network, C2STerminalPayload payload) {
+        if (payload.text() == null || payload.text().isBlank()) {
+            return;
+        }
+        network.storages().remove(payload.text());
+        NetworkRuntime.cache().markDirty(network.id());
+        NetworkSavedData.get(player.server).markDirty();
+        NetworkOverlayService.syncDimension(player.serverLevel());
+    }
+
+    private static void setPriority(StorageNetwork network, C2STerminalPayload payload) {
+        StorageRecord record = network.storages().get(payload.text());
+        if (record != null) {
+            record.setPriority(payload.intValue());
+        }
+    }
+
+    private static void setFilter(StorageNetwork network, C2STerminalPayload payload) {
+        StorageRecord record = network.storages().get(payload.text());
+        if (record != null && payload.filter() != null) {
+            StorageFilter incoming = payload.filter();
+            StorageFilter current = record.filter();
+            current.allowItems().clear();
+            current.allowItems().addAll(incoming.allowItems());
+            current.denyItems().clear();
+            current.denyItems().addAll(incoming.denyItems());
+            current.allowTags().clear();
+            current.allowTags().addAll(incoming.allowTags());
+            current.denyTags().clear();
+            current.denyTags().addAll(incoming.denyTags());
+            current.allowMods().clear();
+            current.allowMods().addAll(incoming.allowMods());
+            current.denyMods().clear();
+            current.denyMods().addAll(incoming.denyMods());
+            current.setMaxCount(incoming.maxCount());
+            current.setMinCount(incoming.minCount());
+            current.setApplyOnExtract(incoming.applyOnExtract());
+        }
+    }
+
+    private static void openCraft(ServerPlayer player, BlockPos pos) {
+        StorageNetwork network = NetworkLookup.findByTerminal(player.server, player.serverLevel().dimension().location(), pos);
+        if (network == null) {
+            // Storage Terminal から Crafting Terminal へ誘導する
+            player.displayClientMessage(Component.translatable("message.unifiedstorage.open_crafting"), true);
+            return;
+        }
+        player.openMenu(
+                new net.minecraft.world.SimpleMenuProvider(
+                        (id, inv, p) -> new CraftingTerminalMenu(id, inv, pos, network.id()),
+                        Component.translatable("block.unifiedstorage.crafting_terminal")
+                ),
+                buf -> {
+                    buf.writeBlockPos(pos);
+                    buf.writeUUID(network.id());
+                }
+        );
+    }
+
+    private static void savePattern(ServerPlayer player, StorageNetwork network) {
+        if (!(player.containerMenu instanceof CraftingTerminalMenu menu)) {
+            return;
+        }
+        CraftingPattern pattern = CraftingService.createPattern(player.serverLevel(), menu.craftSlots(), "");
+        if (pattern == null) {
+            player.displayClientMessage(Component.translatable("message.unifiedstorage.pattern.invalid"), true);
+            return;
+        }
+        network.patterns().add(pattern);
+        NetworkSavedData.get(player.server).markDirty();
+    }
+
+    private static void craftPattern(ServerPlayer player, StorageNetwork network, int index) {
+        if (index < 0 || index >= network.patterns().size()) {
+            return;
+        }
+        CraftingPattern pattern = network.patterns().get(index);
+        ItemStack result = CraftingService.craftOnce(
+                player.serverLevel(),
+                network,
+                CraftingService.inputFromPattern(pattern),
+                player
+        );
+        if (result.isEmpty()) {
+            player.displayClientMessage(Component.translatable("message.unifiedstorage.craft.missing"), true);
+            return;
+        }
+        ItemStack leftover = NetworkRuntime.transfer().insert(player.server, network.id(), result);
+        if (!leftover.isEmpty()) {
+            player.getInventory().placeItemBackInInventory(leftover);
+        }
+    }
+
+    private static void setInterface(ServerPlayer player, C2STerminalPayload payload) {
+        if (!(player.level().getBlockEntity(payload.pos()) instanceof StorageInterfaceBlockEntity iface)) {
+            return;
+        }
+        switch (payload.text()) {
+            case "redstone" -> iface.setRedstoneMode(iface.redstoneMode().next());
+            case "mode" -> iface.setMode(iface.mode().next());
+            case "speed" -> iface.setSpeed(payload.intValue());
+            case "amount" -> iface.setExtractAmount(payload.intValue());
+            case "priority" -> iface.setPriority(payload.intValue());
+            default -> {
+            }
+        }
+        if (payload.filter() != null) {
+            if (payload.intValue() == 1) {
+                copyFilter(iface.extractFilter(), payload.filter());
+            } else {
+                copyFilter(iface.insertFilter(), payload.filter());
+            }
+        }
+        if (payload.key() != null) {
+            iface.setExtractTarget(payload.key().prototype());
+        }
+    }
+
+    private static void copyFilter(StorageFilter target, StorageFilter incoming) {
+        target.allowItems().clear();
+        target.allowItems().addAll(incoming.allowItems());
+        target.denyItems().clear();
+        target.denyItems().addAll(incoming.denyItems());
+        target.setMaxCount(incoming.maxCount());
+        target.setMinCount(incoming.minCount());
+        target.setApplyOnExtract(incoming.applyOnExtract());
+    }
+
+    public static void sync(ServerPlayer player, StorageNetwork network, ViewState view) {
+        VirtualInventoryCache.Snapshot snapshot = NetworkRuntime.cache().getOrRebuild(player.server, network.id(), false);
+        List<VirtualInventoryEntry> filtered = new ArrayList<>();
+        String search = view.search == null ? "" : view.search.toLowerCase(Locale.ROOT);
+        for (VirtualInventoryEntry entry : snapshot.entries) {
+            ItemStack stack = entry.key().prototype();
+            if (!view.filter.matches(stack, view.modFilter, view.tagFilter)) {
+                continue;
+            }
+            if (!search.isBlank() && !matchesSearch(stack, search)) {
+                continue;
+            }
+            filtered.add(entry);
+        }
+        filtered.sort(comparator(view.sort));
+        int pageSize = 54;
+        int pageCount = Math.max(1, (filtered.size() + pageSize - 1) / pageSize);
+        view.page = Math.min(view.page, pageCount - 1);
+        int from = view.page * pageSize;
+        int to = Math.min(filtered.size(), from + pageSize);
+        List<S2CTerminalSyncPayload.SyncedEntry> pageEntries = new ArrayList<>();
+        for (int i = from; i < to; i++) {
+            VirtualInventoryEntry entry = filtered.get(i);
+            pageEntries.add(new S2CTerminalSyncPayload.SyncedEntry(entry.key(), entry.count()));
+        }
+        List<S2CTerminalSyncPayload.SyncedStorage> storages = new ArrayList<>();
+        for (StorageRecord record : network.storages().values()) {
+            S2CTerminalSyncPayload.SyncedStorage synced = new S2CTerminalSyncPayload.SyncedStorage();
+            synced.dimension = record.dimension().toString();
+            synced.pos = record.pos();
+            synced.priority = record.priority();
+            synced.status = snapshot.storageStatus.getOrDefault(record.identityKey(), StorageStatus.UNLOADED);
+            synced.filter = record.filter();
+            ServerLevel level = player.server.getLevel(ResourceKey.create(Registries.DIMENSION, record.dimension()));
+            if (synced.status == StorageStatus.LOADED) {
+                StorageAdapter adapter = StorageAdapterFactory.create(level, record.pos(), record.side());
+                if (adapter != null) {
+                    synced.slots = adapter.getSlots();
+                    int used = 0;
+                    for (int i = 0; i < adapter.getSlots(); i++) {
+                        if (!adapter.getStackInSlot(i).isEmpty()) {
+                            used++;
+                        }
+                    }
+                    synced.used = used;
+                }
+            }
+            storages.add(synced);
+        }
+        String ownerName = player.server.getProfileCache() != null
+                ? player.server.getProfileCache().get(network.owner()).map(p -> p.getName()).orElse(network.owner().toString())
+                : network.owner().toString();
+        S2CTerminalSyncPayload payload = new S2CTerminalSyncPayload(
+                network.id(),
+                network.name(),
+                network.publiclyAccessible(),
+                ownerName,
+                view.page,
+                pageCount,
+                snapshot.stats.registeredStorages,
+                snapshot.stats.itemTypes,
+                pageEntries,
+                storages,
+                new ArrayList<>(network.connections()),
+                new ArrayList<>(network.patterns()),
+                snapshot.stats.copy(),
+                ""
+        );
+        PacketDistributor.sendToPlayer(player, payload);
+    }
+
+    private static boolean matchesSearch(ItemStack stack, String search) {
+        String name = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
+        String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().toLowerCase(Locale.ROOT);
+        String mod = BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace().toLowerCase(Locale.ROOT);
+        return name.contains(search) || id.contains(search) || mod.contains(search);
+    }
+
+    private static Comparator<VirtualInventoryEntry> comparator(SortMode sort) {
+        return switch (sort) {
+            case NAME_ASC -> Comparator.comparing(e -> e.key().prototype().getHoverName().getString(), String.CASE_INSENSITIVE_ORDER);
+            case NAME_DESC -> Comparator.comparing((VirtualInventoryEntry e) -> e.key().prototype().getHoverName().getString(), String.CASE_INSENSITIVE_ORDER).reversed();
+            case COUNT_ASC -> Comparator.comparingLong(VirtualInventoryEntry::count);
+            case COUNT_DESC -> Comparator.comparingLong(VirtualInventoryEntry::count).reversed();
+            case MOD_ID -> Comparator.comparing(e -> BuiltInRegistries.ITEM.getKey(e.key().prototype().getItem()).toString());
+        };
+    }
+
+    public static final class ViewState {
+        public int page;
+        public String search = "";
+        public SortMode sort = SortMode.NAME_ASC;
+        public ViewFilter filter = ViewFilter.ALL;
+        public String modFilter = "";
+        public String tagFilter = "";
+    }
+}

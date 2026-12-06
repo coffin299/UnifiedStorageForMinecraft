@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [" H "," C "," I "],
+  "key": {
+    "H": { "item": "minecraft:hopper" },
+    "C": { "item": "unifiedstorage:storage_controller" },
+    "I": { "item": "minecraft:iron_ingot" }
+  },
+  "result": { "id": "unifiedstorage:storage_interface", "count": 1 }
+}

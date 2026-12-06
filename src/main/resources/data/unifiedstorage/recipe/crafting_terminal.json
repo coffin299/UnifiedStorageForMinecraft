@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [" T "," C "," I "],
+  "key": {
+    "T": { "item": "minecraft:crafting_table" },
+    "C": { "item": "unifiedstorage:storage_terminal" },
+    "I": { "item": "minecraft:iron_ingot" }
+  },
+  "result": { "id": "unifiedstorage:crafting_terminal", "count": 1 }
+}

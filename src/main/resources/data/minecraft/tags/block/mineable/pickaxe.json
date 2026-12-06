@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "unifiedstorage:storage_controller",
+    "unifiedstorage:storage_terminal",
+    "unifiedstorage:crafting_terminal",
+    "unifiedstorage:storage_interface",
+    "unifiedstorage:network_bridge"
+  ]
+}

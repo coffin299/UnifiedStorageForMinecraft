@@ -1,0 +1,87 @@
+# Unified Storage
+
+Minecraft 1.21.1 / NeoForge 向けのストレージ統合 Mod です。チェストや樽などの実インベントリをネットワークに登録し、専用ターミナルから仮想的な統合インベントリとして操作します。アイテムの実体は常に元のストレージに残ります。
+
+## Requirements
+
+- Minecraft 1.21.1
+- NeoForge 21.1.x
+- Java 21
+
+## Install
+
+1. NeoForge 1.21.1 を導入する
+2. [Releases](../../releases) から `unifiedstorage-*.jar` を取得する
+3. `.minecraft/mods` またはサーバーの `mods` に置く
+
+## Local build
+
+Windows:
+
+```bat
+build.bat
+runGameTest.bat
+runClient.bat
+```
+
+直接実行する場合:
+
+```bat
+gradlew.bat build
+gradlew.bat runGameTestServer
+```
+
+成果物は `build/libs` に出力されます。
+
+## GitHub Release
+
+リポジトリで手動タグを作成すると `.github/workflows/release.yml` が走り、ビルドした jar を Release に添付します。タグ作成自体は自動化しません。
+
+## How to use
+
+1. Storage Controller を設置する
+2. Storage Linker で Controller を右クリックしてネットワークを選択する
+3. チェスト等を右クリックして登録する
+4. Storage Terminal / Crafting Terminal / Storage Interface を右クリックして登録する
+5. Shift + 右クリックで登録解除する
+6. Network Bridge を両ネットワークで Linker 登録すると同一ディメンション内で接続する
+
+Terminal 操作:
+
+- 左クリック: 1スタック抽出
+- 右クリック: 1個抽出
+- Shift + 左クリック: 可能な数量を抽出
+- プレイヤーインベントリの Shift クリック: 収納
+
+未ロードチャンクのストレージは未ロード表示になり、強制ロードしません。
+
+各ネットワークには識別色が割り当てられます。登録したチェストには、その色が薄い加算オーバーレイとして表示されます。ダブルチェストは両側に適用されます。
+
+## Architecture
+
+- `network` / `data`: UUID ネットワークと SavedData
+- `storage`: Adapter、仮想集計、収納抽出
+- `filter`: 許可/拒否/タグ/Mod/数量
+- `automation`: Interface、ホッパー、レッドストーン
+- `crafting`: RecipeManager とパターン
+- `menu` / `client` / `networkpacket`: GUI と通信
+
+## Implemented features
+
+- Storage Controller / Terminal / Linker / Interface / Crafting Terminal / Network Bridge
+- IItemHandler と Container フォールバック
+- ダブルチェストの二重集計防止
+- 仮想スロット、検索、ソート、表示フィルター
+- 優先度とストレージフィルター
+- ネットワーク統計
+- Interface の搬入出、ホッパー互換、レッドストーン 3 モード
+- 3x3 クラフト、材料補充、パターン保存、単一レシピ自動クラフト
+- 権限、未ロード対応、ワールド永続化
+- ネットワーク識別色と登録チェストへの薄い加算オーバーレイ
+- 英語/日本語翻訳、Creative Tab
+
+## Known limits
+
+- ネットワーク間接続は同一ディメンションのみ
+- 複数段階クラフトは `CraftingPlanner` で拡張可能な構造とし、実行の確実な対象は単一レシピ
+- GUI テクスチャは差し替え可能なプレースホルダ

@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "unifiedstorage:block/crafting_terminal" }
+  }
+}

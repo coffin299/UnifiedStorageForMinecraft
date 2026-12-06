@@ -1,0 +1,27 @@
+package com.coffin299.unifiedstorage.registry;
+
+import com.coffin299.unifiedstorage.UnifiedStorage;
+import com.coffin299.unifiedstorage.item.LinkerData;
+import net.minecraft.core.component.DataComponentType;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+/**
+ * Linker 選択状態を ItemStack に保存する Data Component。
+ */
+public final class ModDataComponents {
+    public static final DeferredRegister.DataComponents COMPONENTS =
+            DeferredRegister.createDataComponents(net.minecraft.core.registries.Registries.DATA_COMPONENT_TYPE, UnifiedStorage.MOD_ID);
+
+    // 永続化とネットワーク同期の両方を行う
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<LinkerData>> LINKER_DATA =
+            COMPONENTS.registerComponentType(
+                    "linker_data",
+                    builder -> builder
+                            .persistent(LinkerData.CODEC)
+                            .networkSynchronized(LinkerData.STREAM_CODEC)
+            );
+
+    private ModDataComponents() {
+    }
+}
