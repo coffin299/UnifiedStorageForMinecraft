@@ -35,7 +35,12 @@ gradlew.bat runGameTestServer
 
 ## GitHub Release
 
-リポジトリで手動タグを作成すると `.github/workflows/release.yml` が走り、ビルドした jar を Release に添付します。タグ作成自体は自動化しません。
+`.github/workflows/release.yml` がビルドした jar を Release に添付します。
+
+- Actions の **Release** で **Run workflow** を押し、タグ名（例: `v1.0.0`）を指定する
+- タグを push しても同じ Release が走る
+
+手動実行時は指定タグが作成され、そのタグに Release が作られます。
 
 ## How to use
 
