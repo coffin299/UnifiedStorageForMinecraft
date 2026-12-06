@@ -46,7 +46,7 @@ gradlew.bat runGameTestServer
 
 1. Storage Controller を設置する
 2. Storage Linker で Controller を右クリックしてネットワークを選択する
-3. チェスト等を右クリックして登録する
+3. Linker を持ったままチェスト等を右クリックして登録する。このときチェスト GUI は開かない
 4. Shift + 右クリックで登録解除する
 5. 選択後、別の Controller を右クリックすると同一ディメンション内でネットワークを接続する。Shift + 右クリックで切断する
 6. Controller を右クリックすると統合 GUI が開く。ホッパーは Controller へ搬入できる
