@@ -222,16 +222,15 @@ public final class ServerPayloadHandler {
     }
 
     private static void openCraft(ServerPlayer player, BlockPos pos) {
-        StorageNetwork network = NetworkLookup.findByTerminal(player.server, player.serverLevel().dimension().location(), pos);
+        StorageNetwork network = NetworkLookup.findByAnyDevice(player.server, player.serverLevel().dimension().location(), pos);
         if (network == null) {
-            // Storage Terminal から Crafting Terminal へ誘導する
-            player.displayClientMessage(Component.translatable("message.unifiedstorage.open_crafting"), true);
+            player.displayClientMessage(Component.translatable("message.unifiedstorage.linker.missing_network"), true);
             return;
         }
         player.openMenu(
                 new net.minecraft.world.SimpleMenuProvider(
-                        (id, inv, p) -> new CraftingTerminalMenu(id, inv, pos, network.id()),
-                        Component.translatable("block.unifiedstorage.crafting_terminal")
+                        (id, inv, p) -> new StorageTerminalMenu(id, inv, pos, network.id()),
+                        Component.translatable("block.unifiedstorage.storage_controller")
                 ),
                 buf -> {
                     buf.writeBlockPos(pos);
@@ -241,10 +240,16 @@ public final class ServerPayloadHandler {
     }
 
     private static void savePattern(ServerPlayer player, StorageNetwork network) {
-        if (!(player.containerMenu instanceof CraftingTerminalMenu menu)) {
+        net.minecraft.world.inventory.TransientCraftingContainer craftSlots = null;
+        if (player.containerMenu instanceof StorageTerminalMenu terminalMenu) {
+            craftSlots = terminalMenu.craftSlots();
+        } else if (player.containerMenu instanceof CraftingTerminalMenu craftingMenu) {
+            craftSlots = craftingMenu.craftSlots();
+        }
+        if (craftSlots == null) {
             return;
         }
-        CraftingPattern pattern = CraftingService.createPattern(player.serverLevel(), menu.craftSlots(), "");
+        CraftingPattern pattern = CraftingService.createPattern(player.serverLevel(), craftSlots, "");
         if (pattern == null) {
             player.displayClientMessage(Component.translatable("message.unifiedstorage.pattern.invalid"), true);
             return;

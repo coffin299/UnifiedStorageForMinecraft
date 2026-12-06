@@ -22,12 +22,8 @@ public final class ModCreativeTabs {
                     .withTabsBefore(CreativeModeTabs.REDSTONE_BLOCKS)
                     .icon(() -> ModItems.STORAGE_CONTROLLER.get().getDefaultInstance())
                     .displayItems((parameters, output) -> {
-                        // 全登録アイテムをタブへ載せる
+                        // 操作は Controller と Linker に集約する
                         output.accept(ModItems.STORAGE_CONTROLLER.get());
-                        output.accept(ModItems.STORAGE_TERMINAL.get());
-                        output.accept(ModItems.CRAFTING_TERMINAL.get());
-                        output.accept(ModItems.STORAGE_INTERFACE.get());
-                        output.accept(ModItems.NETWORK_BRIDGE.get());
                         output.accept(ModItems.STORAGE_LINKER.get());
                     })
                     .build()

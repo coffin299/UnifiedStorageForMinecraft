@@ -17,5 +17,11 @@ public final class ModCapabilities {
                 ModBlockEntities.STORAGE_INTERFACE.get(),
                 (blockEntity, side) -> blockEntity.getItemHandler()
         );
+        // Controller もホッパー搬入を受け付ける
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                ModBlockEntities.STORAGE_CONTROLLER.get(),
+                (blockEntity, side) -> blockEntity.getItemHandler()
+        );
     }
 }

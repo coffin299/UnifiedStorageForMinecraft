@@ -1,30 +1,42 @@
 package com.coffin299.unifiedstorage.menu;
 
+import com.coffin299.unifiedstorage.client.ControllerGuiLayout;
+import com.coffin299.unifiedstorage.crafting.CraftingService;
 import com.coffin299.unifiedstorage.network.NetworkLookup;
+import com.coffin299.unifiedstorage.network.NetworkRuntime;
 import com.coffin299.unifiedstorage.network.StorageNetwork;
 import com.coffin299.unifiedstorage.networkpacket.ServerPayloadHandler;
 import com.coffin299.unifiedstorage.registry.ModBlocks;
 import com.coffin299.unifiedstorage.registry.ModMenus;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.ResultContainer;
+import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingInput;
 
 import java.util.UUID;
 
 /**
- * 仮想インベントリ用 Menu。実スロットはプレイヤーインベントリのみ。
+ * Controller 統合 GUI。仮想一覧と 3x3 クラフトを同じ Menu で扱う。
  */
 public class StorageTerminalMenu extends AbstractContainerMenu {
     private final BlockPos pos;
     private final UUID networkId;
     private final ContainerLevelAccess access;
     private final ServerPayloadHandler.ViewState view = new ServerPayloadHandler.ViewState();
+    private final TransientCraftingContainer craftSlots = new TransientCraftingContainer(this, 3, 3);
+    private final ResultContainer resultSlots = new ResultContainer();
+    private final Player player;
 
     public StorageTerminalMenu(int containerId, Inventory playerInv, RegistryFriendlyByteBuf buf) {
         this(containerId, playerInv, buf.readBlockPos(), buf.readUUID());
@@ -34,9 +46,21 @@ public class StorageTerminalMenu extends AbstractContainerMenu {
         super(ModMenus.STORAGE_TERMINAL.get(), containerId);
         this.pos = pos;
         this.networkId = networkId;
+        this.player = playerInv.player;
         this.access = playerInv.player.level().isClientSide
                 ? ContainerLevelAccess.NULL
                 : ContainerLevelAccess.create(playerInv.player.level(), pos);
+        this.addSlot(new NetworkResultSlot(playerInv.player, this.craftSlots, this.resultSlots, 0, ControllerGuiLayout.RESULT_X, ControllerGuiLayout.RESULT_Y));
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 3; col++) {
+                this.addSlot(new Slot(
+                        this.craftSlots,
+                        col + row * 3,
+                        ControllerGuiLayout.CRAFT_X + col * 18,
+                        ControllerGuiLayout.CRAFT_Y + row * 18
+                ));
+            }
+        }
         addPlayerInventory(playerInv);
         if (playerInv.player instanceof ServerPlayer serverPlayer) {
             StorageNetwork network = NetworkLookup.get(serverPlayer.server, networkId);
@@ -58,14 +82,51 @@ public class StorageTerminalMenu extends AbstractContainerMenu {
         return this.view;
     }
 
+    public TransientCraftingContainer craftSlots() {
+        return this.craftSlots;
+    }
+
     private void addPlayerInventory(Inventory playerInv) {
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                this.addSlot(new Slot(playerInv, col + row * 9 + 9, 8 + col * 18, 140 + row * 18));
+                this.addSlot(new Slot(
+                        playerInv,
+                        col + row * 9 + 9,
+                        ControllerGuiLayout.INV_X + col * 18,
+                        ControllerGuiLayout.INV_Y + row * 18
+                ));
             }
         }
         for (int col = 0; col < 9; col++) {
-            this.addSlot(new Slot(playerInv, col, 8 + col * 18, 198));
+            this.addSlot(new Slot(playerInv, col, ControllerGuiLayout.INV_X + col * 18, ControllerGuiLayout.HOTBAR_Y));
+        }
+    }
+
+    @Override
+    public void slotsChanged(Container container) {
+        super.slotsChanged(container);
+        if (this.player.level() instanceof ServerLevel level) {
+            CraftingInput input = this.craftSlots.asCraftInput();
+            ItemStack result = CraftingService.assemble(level, input);
+            this.resultSlots.setItem(0, result);
+        }
+    }
+
+    @Override
+    public void removed(Player player) {
+        super.removed(player);
+        if (player instanceof ServerPlayer serverPlayer) {
+            // グリッド残りはネットワークへ戻し、無理ならプレイヤーへ
+            for (int i = 0; i < this.craftSlots.getContainerSize(); i++) {
+                ItemStack stack = this.craftSlots.removeItemNoUpdate(i);
+                if (stack.isEmpty()) {
+                    continue;
+                }
+                ItemStack leftover = NetworkRuntime.transfer().insert(serverPlayer.server, this.networkId, stack);
+                if (!leftover.isEmpty()) {
+                    player.getInventory().placeItemBackInInventory(leftover);
+                }
+            }
         }
     }
 
@@ -76,13 +137,28 @@ public class StorageTerminalMenu extends AbstractContainerMenu {
             return ItemStack.EMPTY;
         }
         ItemStack original = slot.getItem().copy();
-        if (player instanceof ServerPlayer serverPlayer) {
-            // Shift クリックはサーバー側の収納処理へ回す
-            ServerPayloadHandler.insertFromMenu(serverPlayer, this.networkId, this.pos, index);
-            StorageNetwork network = NetworkLookup.get(serverPlayer.server, this.networkId);
-            if (network != null) {
-                ServerPayloadHandler.sync(serverPlayer, network, this.view);
+        if (index == 0) {
+            if (!this.moveItemStackTo(slot.getItem(), 10, 46, true)) {
+                return ItemStack.EMPTY;
             }
+            slot.onQuickCraft(slot.getItem(), original);
+        } else if (index >= 10) {
+            if (player instanceof ServerPlayer serverPlayer) {
+                // Shift クリックはサーバー側の収納処理へ回す
+                ServerPayloadHandler.insertFromMenu(serverPlayer, this.networkId, this.pos, slot.getContainerSlot());
+                StorageNetwork network = NetworkLookup.get(serverPlayer.server, this.networkId);
+                if (network != null) {
+                    ServerPayloadHandler.sync(serverPlayer, network, this.view);
+                }
+            }
+            return original;
+        } else if (!this.moveItemStackTo(slot.getItem(), 10, 46, false)) {
+            return ItemStack.EMPTY;
+        }
+        if (slot.getItem().isEmpty()) {
+            slot.set(ItemStack.EMPTY);
+        } else {
+            slot.setChanged();
         }
         return original;
     }
@@ -92,12 +168,31 @@ public class StorageTerminalMenu extends AbstractContainerMenu {
         if (player.level().isClientSide) {
             return true;
         }
-        boolean near = AbstractContainerMenu.stillValid(this.access, player, ModBlocks.STORAGE_TERMINAL.get())
+        boolean near = AbstractContainerMenu.stillValid(this.access, player, ModBlocks.STORAGE_CONTROLLER.get())
+                || AbstractContainerMenu.stillValid(this.access, player, ModBlocks.STORAGE_TERMINAL.get())
                 || AbstractContainerMenu.stillValid(this.access, player, ModBlocks.CRAFTING_TERMINAL.get());
         if (!near || !(player instanceof ServerPlayer serverPlayer)) {
             return near;
         }
         StorageNetwork network = NetworkLookup.get(serverPlayer.server, this.networkId);
         return network != null && network.canAccess(player.getUUID());
+    }
+
+    /**
+     * 結果取得時に材料消費と補充を行う。
+     */
+    private final class NetworkResultSlot extends ResultSlot {
+        private NetworkResultSlot(Player player, TransientCraftingContainer craftSlots, ResultContainer result, int slot, int x, int y) {
+            super(player, craftSlots, result, slot, x, y);
+        }
+
+        @Override
+        public void onTake(Player player, ItemStack stack) {
+            if (player.level() instanceof ServerLevel level) {
+                CraftingService.takeResult(level, StorageTerminalMenu.this.networkId, StorageTerminalMenu.this.craftSlots, player, true);
+                StorageTerminalMenu.this.slotsChanged(StorageTerminalMenu.this.craftSlots);
+            }
+            super.onTake(player, stack);
+        }
     }
 }

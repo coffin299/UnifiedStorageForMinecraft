@@ -1,5 +1,6 @@
 package com.coffin299.unifiedstorage.blockentity;
 
+import com.coffin299.unifiedstorage.automation.ControllerItemHandler;
 import com.coffin299.unifiedstorage.network.NetworkLookup;
 import com.coffin299.unifiedstorage.network.StorageNetwork;
 import com.coffin299.unifiedstorage.registry.ModBlockEntities;
@@ -9,6 +10,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.items.IItemHandler;
 
 import java.util.UUID;
 
@@ -17,9 +19,15 @@ import java.util.UUID;
  */
 public class StorageControllerBlockEntity extends BlockEntity {
     private UUID networkId;
+    // ホッパー搬入用
+    private final IItemHandler itemHandler = new ControllerItemHandler(this);
 
     public StorageControllerBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.STORAGE_CONTROLLER.get(), pos, state);
+    }
+
+    public IItemHandler getItemHandler() {
+        return this.itemHandler;
     }
 
     public UUID getNetworkId() {

@@ -1,6 +1,6 @@
 # Unified Storage
 
-Minecraft 1.21.1 / NeoForge 向けのストレージ統合 Mod です。チェストや樽などの実インベントリをネットワークに登録し、専用ターミナルから仮想的な統合インベントリとして操作します。アイテムの実体は常に元のストレージに残ります。
+Minecraft 1.21.1 / NeoForge 向けのストレージ統合 Mod です。チェストや樽などの実インベントリをネットワークに登録し、Storage Controller の統合 GUI から仮想インベントリとして操作します。アイテムの実体は常に元のストレージに残ります。
 
 ## Requirements
 
@@ -47,11 +47,13 @@ gradlew.bat runGameTestServer
 1. Storage Controller を設置する
 2. Storage Linker で Controller を右クリックしてネットワークを選択する
 3. チェスト等を右クリックして登録する
-4. Storage Terminal / Crafting Terminal / Storage Interface を右クリックして登録する
-5. Shift + 右クリックで登録解除する
-6. Network Bridge を両ネットワークで Linker 登録すると同一ディメンション内で接続する
+4. Shift + 右クリックで登録解除する
+5. 選択後、別の Controller を右クリックすると同一ディメンション内でネットワークを接続する。Shift + 右クリックで切断する
+6. Controller を右クリックすると統合 GUI が開く。ホッパーは Controller へ搬入できる
 
-Terminal 操作:
+Storage Linker のアイテム詳細にも同じ操作手順を表示します。
+
+Controller GUI 操作:
 
 - 左クリック: 1スタック抽出
 - 右クリック: 1個抽出
@@ -73,7 +75,9 @@ Terminal 操作:
 
 ## Implemented features
 
-- Storage Controller / Terminal / Linker / Interface / Crafting Terminal / Network Bridge
+- Storage Controller と Storage Linker に操作を集約
+- Controller の統合 GUI（一覧、倉庫、網、3x3 クラフト）
+- 旧 Terminal / Interface / Crafting Terminal / Network Bridge は既存ワールド互換のため登録を維持
 - IItemHandler と Container フォールバック
 - ダブルチェストの二重集計防止
 - 仮想スロット、検索、ソート、表示フィルター

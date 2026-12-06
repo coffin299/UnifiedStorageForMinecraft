@@ -1,6 +1,52 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/block",
   "textures": {
-    "all": "unifiedstorage:block/storage_controller"
-  }
+    "particle": "unifiedstorage:block/controller_front",
+    "north": "unifiedstorage:block/controller_front",
+    "south": "unifiedstorage:block/controller_back",
+    "west": "unifiedstorage:block/controller_left",
+    "east": "unifiedstorage:block/controller_right",
+    "up": "unifiedstorage:block/controller_top",
+    "down": "unifiedstorage:block/controller_bottom"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "texture": "#north",
+          "cullface": "north"
+        },
+        "south": {
+          "texture": "#south",
+          "cullface": "south"
+        },
+        "west": {
+          "texture": "#west",
+          "cullface": "west"
+        },
+        "east": {
+          "texture": "#east",
+          "cullface": "east"
+        },
+        "up": {
+          "texture": "#up",
+          "cullface": "up"
+        },
+        "down": {
+          "texture": "#down",
+          "cullface": "down"
+        }
+      }
+    }
+  ]
 }

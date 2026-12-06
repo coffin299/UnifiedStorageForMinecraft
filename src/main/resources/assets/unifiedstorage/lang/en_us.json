@@ -6,6 +6,13 @@
   "block.unifiedstorage.storage_interface": "Storage Interface",
   "block.unifiedstorage.network_bridge": "Network Bridge",
   "item.unifiedstorage.storage_linker": "Storage Linker",
+  "tooltip.unifiedstorage.linker.selected": "Network selected",
+  "tooltip.unifiedstorage.linker.unselected": "No network selected",
+  "tooltip.unifiedstorage.linker.use_controller": "Right-click Controller: select network",
+  "tooltip.unifiedstorage.linker.use_storage": "Right-click chest etc.: link storage",
+  "tooltip.unifiedstorage.linker.use_unlink": "Shift + Right-click: unlink",
+  "tooltip.unifiedstorage.linker.use_bridge": "After selecting, right-click another Controller: connect / Shift to disconnect",
+  "tooltip.unifiedstorage.linker.use_dimension": "Use in the same dimension as the selected network",
   "gui.unifiedstorage.search": "Search",
   "gui.unifiedstorage.sort": "Sort",
   "gui.unifiedstorage.filter": "Filter",
@@ -30,7 +37,7 @@
   "message.unifiedstorage.linker.not_storage": "That block is not a storage.",
   "message.unifiedstorage.bridge.failed": "Could not connect networks.",
   "message.unifiedstorage.bridge.connected": "Networks connected.",
-  "message.unifiedstorage.open_crafting": "Use a linked Crafting Terminal to craft.",
+  "message.unifiedstorage.open_crafting": "Craft from the Controller GUI.",
   "message.unifiedstorage.pattern.invalid": "Current grid is not a valid recipe.",
   "message.unifiedstorage.craft.missing": "Not enough materials in the network."
 }

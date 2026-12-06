@@ -6,6 +6,13 @@
   "block.unifiedstorage.storage_interface": "ストレージインターフェース",
   "block.unifiedstorage.network_bridge": "ネットワークブリッジ",
   "item.unifiedstorage.storage_linker": "ストレージリンカー",
+  "tooltip.unifiedstorage.linker.selected": "ネットワーク選択済み",
+  "tooltip.unifiedstorage.linker.unselected": "ネットワーク未選択",
+  "tooltip.unifiedstorage.linker.use_controller": "コントローラーを右クリック: ネットワークを選択",
+  "tooltip.unifiedstorage.linker.use_storage": "チェスト等を右クリック: ストレージを登録",
+  "tooltip.unifiedstorage.linker.use_unlink": "Shift + 右クリック: 登録を解除",
+  "tooltip.unifiedstorage.linker.use_bridge": "選択後、別のコントローラーを右クリック: ネットワーク接続 / Shiftで切断",
+  "tooltip.unifiedstorage.linker.use_dimension": "選択したネットワークと同じディメンションで使う",
   "gui.unifiedstorage.search": "検索",
   "gui.unifiedstorage.sort": "並替",
   "gui.unifiedstorage.filter": "絞込",
@@ -30,7 +37,7 @@
   "message.unifiedstorage.linker.not_storage": "そのブロックはストレージではありません。",
   "message.unifiedstorage.bridge.failed": "ネットワークを接続できませんでした。",
   "message.unifiedstorage.bridge.connected": "ネットワークを接続しました。",
-  "message.unifiedstorage.open_crafting": "クラフトは登録済みのクラフトターミナルを使ってください。",
+  "message.unifiedstorage.open_crafting": "コントローラーの GUI でクラフトできます。",
   "message.unifiedstorage.pattern.invalid": "現在のグリッドは有効なレシピではありません。",
   "message.unifiedstorage.craft.missing": "ネットワークに材料が足りません。"
 }
