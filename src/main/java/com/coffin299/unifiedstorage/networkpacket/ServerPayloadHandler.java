@@ -86,9 +86,18 @@ public final class ServerPayloadHandler {
             case REQUEST_SYNC -> {
             }
             case SET_PAGE -> view.page = Math.max(0, payload.intValue());
-            case SET_SEARCH -> view.search = payload.text();
-            case SET_SORT -> view.sort = SortMode.values()[Math.floorMod(payload.intValue(), SortMode.values().length)];
-            case SET_VIEW_FILTER -> view.filter = ViewFilter.values()[Math.floorMod(payload.intValue(), ViewFilter.values().length)];
+            case SET_SEARCH -> {
+                view.search = payload.text();
+                view.page = 0;
+            }
+            case SET_SORT -> {
+                view.sort = SortMode.values()[Math.floorMod(payload.intValue(), SortMode.values().length)];
+                view.page = 0;
+            }
+            case SET_VIEW_FILTER -> {
+                view.filter = ViewFilter.values()[Math.floorMod(payload.intValue(), ViewFilter.values().length)];
+                view.page = 0;
+            }
             case EXTRACT_STACK -> extract(player, network, payload.key(), stackSize(payload.key()));
             case EXTRACT_ONE -> extract(player, network, payload.key(), 1);
             case EXTRACT_ALL -> extract(player, network, payload.key(), Integer.MAX_VALUE);
@@ -329,11 +338,15 @@ public final class ServerPayloadHandler {
             filtered.add(entry);
         }
         filtered.sort(comparator(view.sort));
-        int pageSize = 54;
-        int pageCount = Math.max(1, (filtered.size() + pageSize - 1) / pageSize);
-        view.page = Math.min(view.page, pageCount - 1);
-        int from = view.page * pageSize;
+        int cols = 9;
+        int visibleRows = 9;
+        int pageSize = cols * visibleRows;
+        int totalRows = Math.max(1, (filtered.size() + cols - 1) / cols);
+        int maxScroll = Math.max(0, totalRows - visibleRows);
+        view.page = Math.min(view.page, maxScroll);
+        int from = view.page * cols;
         int to = Math.min(filtered.size(), from + pageSize);
+        int pageCount = totalRows;
         List<S2CTerminalSyncPayload.SyncedEntry> pageEntries = new ArrayList<>();
         for (int i = from; i < to; i++) {
             VirtualInventoryEntry entry = filtered.get(i);

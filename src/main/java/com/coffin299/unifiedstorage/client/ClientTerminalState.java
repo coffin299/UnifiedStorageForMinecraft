@@ -7,6 +7,8 @@ import com.coffin299.unifiedstorage.networkpacket.S2CTerminalSyncPayload;
  */
 public final class ClientTerminalState {
     private static S2CTerminalSyncPayload last;
+    // 0=一覧 1=倉庫 2=ネットワーク
+    private static int tab;
 
     private ClientTerminalState() {
     }
@@ -17,5 +19,13 @@ public final class ClientTerminalState {
 
     public static S2CTerminalSyncPayload last() {
         return last;
+    }
+
+    public static int tab() {
+        return tab;
+    }
+
+    public static void setTab(int value) {
+        tab = value;
     }
 }

@@ -10,6 +10,8 @@ import net.neoforged.neoforge.items.IItemHandler;
  * Controller をホッパーから触れる搬入口。実アイテムはネットワークのストレージへ入れる。
  */
 public final class ControllerItemHandler implements IItemHandler {
+    // 同じスレッドで Controller 搬入が再入すると収納が循環するため、実行中フラグを持つ
+    private static final ThreadLocal<Boolean> INSERTING = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private final StorageControllerBlockEntity owner;
 
     public ControllerItemHandler(StorageControllerBlockEntity owner) {
@@ -39,7 +41,18 @@ public final class ControllerItemHandler implements IItemHandler {
             // シミュレーションでは受け入れ可能として扱う。実挿入時に余りを返す
             return ItemStack.EMPTY;
         }
-        return NetworkRuntime.transfer().insert(level.getServer(), this.owner.getNetworkId(), stack.copy());
+        if (Boolean.TRUE.equals(INSERTING.get())) {
+            // 再入時はこれ以上入れず、余りとして呼び出し元へ返す
+            return stack;
+        }
+        // 実搬入の間だけ再入を禁止する
+        INSERTING.set(Boolean.TRUE);
+        try {
+            return NetworkRuntime.transfer().insert(level.getServer(), this.owner.getNetworkId(), stack.copy());
+        } finally {
+            // 例外時も次の搬入ができるよう必ず解除する
+            INSERTING.set(Boolean.FALSE);
+        }
     }
 
     @Override

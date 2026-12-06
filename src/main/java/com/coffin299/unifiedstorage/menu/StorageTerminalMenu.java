@@ -53,7 +53,7 @@ public class StorageTerminalMenu extends AbstractContainerMenu {
         this.addSlot(new NetworkResultSlot(playerInv.player, this.craftSlots, this.resultSlots, 0, ControllerGuiLayout.RESULT_X, ControllerGuiLayout.RESULT_Y));
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 3; col++) {
-                this.addSlot(new Slot(
+                this.addSlot(new CraftSlot(
                         this.craftSlots,
                         col + row * 3,
                         ControllerGuiLayout.CRAFT_X + col * 18,
@@ -143,14 +143,23 @@ public class StorageTerminalMenu extends AbstractContainerMenu {
             }
             slot.onQuickCraft(slot.getItem(), original);
         } else if (index >= 10) {
-            if (player instanceof ServerPlayer serverPlayer) {
-                // Shift クリックはサーバー側の収納処理へ回す
-                ServerPayloadHandler.insertFromMenu(serverPlayer, this.networkId, this.pos, slot.getContainerSlot());
-                StorageNetwork network = NetworkLookup.get(serverPlayer.server, this.networkId);
-                if (network != null) {
-                    ServerPayloadHandler.sync(serverPlayer, network, this.view);
-                }
+            if (!(player instanceof ServerPlayer serverPlayer)) {
+                // クライアント予測ではスロットを動かさず、空を返してバニラの再試行ループを止める
+                return ItemStack.EMPTY;
             }
+            // Shift クリック前の個数を残し、収納できたかを判定する
+            int before = slot.getItem().getCount();
+            // Shift クリックはサーバー側の収納処理へ回す
+            ServerPayloadHandler.insertFromMenu(serverPlayer, this.networkId, this.pos, slot.getContainerSlot());
+            StorageNetwork network = NetworkLookup.get(serverPlayer.server, this.networkId);
+            if (network != null) {
+                ServerPayloadHandler.sync(serverPlayer, network, this.view);
+            }
+            // 1個も入らなければ空を返し、同じスロットへの無限再試行を止める
+            if (slot.getItem().getCount() >= before) {
+                return ItemStack.EMPTY;
+            }
+            // 一部でも入った場合は元スタックを返し、残りがあれば次の周回へ進める
             return original;
         } else if (!this.moveItemStackTo(slot.getItem(), 10, 46, false)) {
             return ItemStack.EMPTY;
@@ -179,11 +188,36 @@ public class StorageTerminalMenu extends AbstractContainerMenu {
     }
 
     /**
+     * 一覧タブ以外ではクラフト枠を操作させない。
+     */
+    private final class CraftSlot extends Slot {
+        private CraftSlot(TransientCraftingContainer container, int slot, int x, int y) {
+            super(container, slot, x, y);
+        }
+
+        @Override
+        public boolean isActive() {
+            if (StorageTerminalMenu.this.player.level().isClientSide) {
+                return com.coffin299.unifiedstorage.client.ClientTerminalState.tab() == 0;
+            }
+            return true;
+        }
+    }
+
+    /**
      * 結果取得時に材料消費と補充を行う。
      */
     private final class NetworkResultSlot extends ResultSlot {
         private NetworkResultSlot(Player player, TransientCraftingContainer craftSlots, ResultContainer result, int slot, int x, int y) {
             super(player, craftSlots, result, slot, x, y);
+        }
+
+        @Override
+        public boolean isActive() {
+            if (StorageTerminalMenu.this.player.level().isClientSide) {
+                return com.coffin299.unifiedstorage.client.ClientTerminalState.tab() == 0;
+            }
+            return true;
         }
 
         @Override

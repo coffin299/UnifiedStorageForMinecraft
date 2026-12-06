@@ -2,6 +2,7 @@ package com.coffin299.unifiedstorage.client;
 
 import com.coffin299.unifiedstorage.network.NetworkColor;
 import com.coffin299.unifiedstorage.networkpacket.S2CNetworkOverlayPayload;
+import com.coffin299.unifiedstorage.storage.DoubleChestNormalizer;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -12,8 +13,12 @@ import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * 登録チェストへ薄い加算色を載せる。
@@ -41,31 +46,42 @@ public final class NetworkOverlayRenderer {
         poseStack.pushPose();
         // カメラ相対座標へ移す
         poseStack.translate(-camera.x, -camera.y, -camera.z);
+        // ラージチェストは左右を1回だけ描く
+        Set<BlockPos> drawn = new HashSet<>();
         for (S2CNetworkOverlayPayload.Entry entry : ClientNetworkOverlay.entries()) {
             BlockPos pos = entry.pos();
             if (!minecraft.level.hasChunkAt(pos)) {
                 continue;
             }
-            if (!(minecraft.level.getBlockState(pos).getBlock() instanceof ChestBlock)) {
+            BlockState state = minecraft.level.getBlockState(pos);
+            if (!(state.getBlock() instanceof ChestBlock)) {
                 continue;
             }
-            if (camera.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > 64.0 * 64.0) {
+            BlockPos canonical = DoubleChestNormalizer.canonicalPos(minecraft.level, pos);
+            if (!drawn.add(canonical)) {
                 continue;
             }
-            drawChestBox(poseStack, consumer, pos, entry.color());
+            BlockPos other = pos;
+            if (DoubleChestNormalizer.isDoubleChest(minecraft.level, pos)) {
+                other = pos.relative(ChestBlock.getConnectedDirection(state));
+            }
+            if (camera.distanceToSqr(canonical.getX() + 0.5, canonical.getY() + 0.5, canonical.getZ() + 0.5) > 64.0 * 64.0) {
+                continue;
+            }
+            drawChestBox(poseStack, consumer, pos, other, entry.color());
         }
         poseStack.popPose();
         buffers.endBatch(ADDITIVE);
     }
 
-    private static void drawChestBox(PoseStack poseStack, VertexConsumer consumer, BlockPos pos, int color) {
-        // チェスト形状に合わせ、面のわずかに外側へ出す
-        float minX = pos.getX() + 0.061F;
+    private static void drawChestBox(PoseStack poseStack, VertexConsumer consumer, BlockPos pos, BlockPos other, int color) {
+        // 単体は外周を少し内側へ寄せる
+        float minX = Math.min(pos.getX(), other.getX()) + 0.061F;
         float minY = pos.getY() + 0.0F;
-        float minZ = pos.getZ() + 0.061F;
-        float maxX = pos.getX() + 0.939F;
+        float minZ = Math.min(pos.getZ(), other.getZ()) + 0.061F;
+        float maxX = Math.max(pos.getX(), other.getX()) + 0.939F;
         float maxY = pos.getY() + 0.876F;
-        float maxZ = pos.getZ() + 0.939F;
+        float maxZ = Math.max(pos.getZ(), other.getZ()) + 0.939F;
         float r = NetworkColor.red(color) * ADDITIVE_STRENGTH;
         float g = NetworkColor.green(color) * ADDITIVE_STRENGTH;
         float b = NetworkColor.blue(color) * ADDITIVE_STRENGTH;

@@ -17,7 +17,7 @@
   "gui.unifiedstorage.sort": "並替",
   "gui.unifiedstorage.filter": "絞込",
   "gui.unifiedstorage.tab.storage": "倉庫",
-  "gui.unifiedstorage.tab.network": "網",
+  "gui.unifiedstorage.tab.network": "ネットワーク",
   "gui.unifiedstorage.tab.items": "一覧",
   "gui.unifiedstorage.craft": "クラフト",
   "gui.unifiedstorage.counts": "倉庫: %s  種類: %s",

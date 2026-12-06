@@ -1,5 +1,6 @@
 package com.coffin299.unifiedstorage.storage;
 
+import com.coffin299.unifiedstorage.blockentity.StorageControllerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.Container;
@@ -32,6 +33,11 @@ public final class StorageAdapterFactory {
     public static StorageAdapter create(Level level, BlockPos pos, @Nullable Direction side) {
         // 強制ロード禁止
         if (level == null || !level.hasChunkAt(pos)) {
+            return null;
+        }
+        // Controller 自身を通常ストレージとして扱うと搬入が循環するので除外する
+        BlockEntity self = level.getBlockEntity(pos);
+        if (self instanceof StorageControllerBlockEntity) {
             return null;
         }
         // 1.21.1 の正しい Capability 取得
