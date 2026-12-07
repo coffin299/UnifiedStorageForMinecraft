@@ -86,6 +86,7 @@
   "gui.unifiedstorage.music.filename": "File name",
   "gui.unifiedstorage.music.save_edit": "Save",
   "gui.unifiedstorage.music.progress": "Upload: %s%%",
+  "gui.unifiedstorage.music.converting": "Converting and registering. Please wait.",
   "gui.unifiedstorage.music.result_ok": "Upload succeeded",
   "gui.unifiedstorage.music.result_fail": "Upload failed",
   "gui.unifiedstorage.music.disc_ok": "Disc created",
@@ -120,5 +121,8 @@
   "message.unifiedstorage.music.delete_denied": "Only operators can delete tracks.",
   "message.unifiedstorage.music.inventory_full": "Inventory is full. Disc dropped nearby.",
   "message.unifiedstorage.music.edit_invalid": "Title cannot be empty.",
+  "message.unifiedstorage.music.converting": "Converting the track. Stay connected until it finishes.",
+  "message.unifiedstorage.music.upload_done": "Registered track \"%s\".",
+  "message.unifiedstorage.music.upload_fail": "Track registration failed.",
   "jukebox_song.unifiedstorage.network_disc": "Network Music Disc"
 }

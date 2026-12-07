@@ -91,6 +91,8 @@ public final class ClientUpload {
             if (offset >= data.length) {
                 PacketDistributor.sendToServer(new C2SUploadFinishPayload(uploadId, Checksums.sha256(data)));
                 sending = false;
+                // サーバー変換中であることを GUI に出す
+                ClientMusicState.setConverting(true);
                 return;
             }
             int len = Math.min(C2SUploadChunkPayload.MAX_CHUNK_BYTES, data.length - offset);
@@ -107,6 +109,7 @@ public final class ClientUpload {
             PacketDistributor.sendToServer(new C2SUploadCancelPayload(uploadId));
         }
         sending = false;
+        ClientMusicState.setConverting(false);
     }
 
     public static String selectedName() {

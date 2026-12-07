@@ -32,6 +32,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * チャンク分割アップロードの受信・検証・登録。
@@ -39,6 +41,12 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class UploadManager {
     private static final long TIMEOUT_MS = 60_000L;
     private static final Map<UUID, UploadSession> SESSIONS = new ConcurrentHashMap<>();
+    // 変換とデコードはサーバー tick を止めないよう別スレッドで行う
+    private static final ExecutorService FINISH_POOL = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "unifiedstorage-music-finish");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private UploadManager() {
     }
@@ -127,26 +135,34 @@ public final class UploadManager {
         if (session == null || !session.playerId.equals(player.getUUID())) {
             return;
         }
+        player.displayClientMessage(Component.translatable("message.unifiedstorage.music.converting"), true);
+        PacketDistributor.sendToPlayer(player, new S2CUploadProgressPayload(session.uploadId, session.fileSize, session.fileSize));
+        var server = player.getServer();
+        UUID playerId = player.getUUID();
+        FINISH_POOL.execute(() -> processFinish(server, playerId, session, payload.checksum()));
+    }
+
+    private static void processFinish(net.minecraft.server.MinecraftServer server, UUID playerId, UploadSession session, String finishChecksum) {
         try {
             byte[] data = Files.readAllBytes(session.tmpFile);
             Files.deleteIfExists(session.tmpFile);
             if (data.length != session.fileSize || session.receivedBytes != session.fileSize) {
-                fail(player, session.uploadId, "incomplete");
+                finishFail(server, playerId, session.uploadId, "incomplete");
                 return;
             }
             String actual = Checksums.sha256(data);
-            if (!actual.equalsIgnoreCase(session.checksum) || !actual.equalsIgnoreCase(payload.checksum())) {
-                fail(player, session.uploadId, "checksum");
+            if (!actual.equalsIgnoreCase(session.checksum) || !actual.equalsIgnoreCase(finishChecksum)) {
+                finishFail(server, playerId, session.uploadId, "checksum");
                 return;
             }
             AudioFormatKind kind = AudioProbe.detect(data);
             if (kind == AudioFormatKind.UNKNOWN) {
-                fail(player, session.uploadId, "format");
+                finishFail(server, playerId, session.uploadId, "format");
                 return;
             }
             DecodedAudio decoded = AudioDecoder.decode(data);
             if (decoded.durationSeconds() <= 0.05F) {
-                fail(player, session.uploadId, "decode");
+                finishFail(server, playerId, session.uploadId, "decode");
                 return;
             }
             MusicLibrary library = MusicLibrary.get();
@@ -156,26 +172,58 @@ public final class UploadManager {
                 track = duplicate.get();
             } else {
                 if (!library.canAcceptNewTrack(data.length)) {
-                    fail(player, session.uploadId, "library_full");
+                    finishFail(server, playerId, session.uploadId, "library_full");
                     return;
                 }
-                track = storeNewTrack(player, session, data, kind, decoded, actual);
+                track = storeNewTrack(server, playerId, session, data, kind, decoded, actual);
             }
-            boolean discCreated = giveDisc(player, track);
-            PacketDistributor.sendToPlayer(player, new S2CUploadResultPayload(
-                    session.uploadId,
-                    true,
-                    discCreated,
-                    duplicate.isPresent() ? "duplicate" : "ok",
-                    track.title(),
-                    track.artist(),
-                    track.durationSeconds()
-            ));
+            if (server == null) {
+                return;
+            }
+            MusicTrack stored = track;
+            boolean reused = duplicate.isPresent();
+            server.execute(() -> completeFinish(server, playerId, session.uploadId, stored, reused));
         } catch (Throwable throwable) {
-            // NoClassDefFoundError など Exception 以外もアップロード失敗として返す
             UnifiedStorage.LOGGER.warn("Upload finish failed", throwable);
-            fail(player, session.uploadId, "invalid_audio");
+            finishFail(server, playerId, session.uploadId, "invalid_audio");
         }
+    }
+
+    private static void completeFinish(
+            net.minecraft.server.MinecraftServer server,
+            UUID playerId,
+            UUID uploadId,
+            MusicTrack track,
+            boolean duplicate
+    ) {
+        ServerPlayer player = server.getPlayerList().getPlayer(playerId);
+        if (player == null) {
+            return;
+        }
+        boolean discCreated = giveDisc(player, track);
+        PacketDistributor.sendToPlayer(player, new S2CUploadResultPayload(
+                uploadId,
+                true,
+                discCreated,
+                duplicate ? "duplicate" : "ok",
+                track.title(),
+                track.artist(),
+                track.durationSeconds()
+        ));
+        player.displayClientMessage(Component.translatable("message.unifiedstorage.music.upload_done", track.title()), false);
+    }
+
+    private static void finishFail(net.minecraft.server.MinecraftServer server, UUID playerId, UUID uploadId, String message) {
+        if (server == null) {
+            return;
+        }
+        server.execute(() -> {
+            ServerPlayer player = server.getPlayerList().getPlayer(playerId);
+            if (player != null) {
+                fail(player, uploadId, message);
+                player.displayClientMessage(Component.translatable("message.unifiedstorage.music.upload_fail"), false);
+            }
+        });
     }
 
     public static void cancel(ServerPlayer player, UUID uploadId) {
@@ -228,13 +276,16 @@ public final class UploadManager {
     }
 
     private static MusicTrack storeNewTrack(
-            ServerPlayer player,
+            net.minecraft.server.MinecraftServer server,
+            UUID playerId,
             UploadSession session,
             byte[] data,
             AudioFormatKind kind,
             DecodedAudio decoded,
             String checksum
     ) throws Exception {
+        ServerPlayer player = server == null ? null : server.getPlayerList().getPlayer(playerId);
+        String uploaderName = player == null ? "unknown" : player.getGameProfile().getName();
         UUID id = UUID.randomUUID();
         String ext = AudioProbe.extensionOf(kind);
         var original = MusicPaths.trackFile(id, ext);
@@ -269,8 +320,8 @@ public final class UploadManager {
                 kind.name(),
                 decoded.durationSeconds(),
                 storedSize,
-                player.getUUID(),
-                player.getGameProfile().getName(),
+                playerId,
+                uploaderName,
                 System.currentTimeMillis(),
                 storedName,
                 checksum

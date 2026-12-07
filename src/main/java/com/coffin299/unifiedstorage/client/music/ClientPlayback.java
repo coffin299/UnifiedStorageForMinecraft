@@ -25,7 +25,7 @@ public final class ClientPlayback {
     public static void start(S2CPlaybackStartPayload payload) {
         stop(payload.sessionId());
         PcmAudioStream stream = new PcmAudioStream(payload.sampleRate(), payload.channels());
-        MusicSoundInstance instance = new MusicSoundInstance(payload.jukeboxPos(), payload.entityId(), stream);
+        MusicSoundInstance instance = new MusicSoundInstance(payload.jukeboxPos(), payload.entityId(), payload.range(), stream);
         Session session = new Session(stream, instance);
         SESSIONS.put(payload.sessionId(), session);
         Minecraft.getInstance().getSoundManager().play(instance);

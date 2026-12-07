@@ -44,11 +44,22 @@ public final class FfmpegSupport {
                     "-c:a", "libvorbis",
                     output.toAbsolutePath().toString()
             ).redirectErrorStream(true).start();
-            boolean finished = process.waitFor(60, TimeUnit.SECONDS);
+            Process running = process;
+            // 出力を読まないとパイプが詰まって waitFor が終わらない
+            Thread drain = new Thread(() -> {
+                try (var in = running.getInputStream()) {
+                    in.transferTo(java.io.OutputStream.nullOutputStream());
+                } catch (IOException ignored) {
+                }
+            }, "unifiedstorage-ffmpeg-drain");
+            drain.setDaemon(true);
+            drain.start();
+            boolean finished = process.waitFor(120, TimeUnit.SECONDS);
             if (!finished) {
                 process.destroyForcibly();
                 return false;
             }
+            drain.join(1000L);
             return process.exitValue() == 0 && Files.isRegularFile(output) && Files.size(output) > 0;
         } catch (Exception exception) {
             UnifiedStorage.LOGGER.warn("FFmpeg conversion failed", exception);

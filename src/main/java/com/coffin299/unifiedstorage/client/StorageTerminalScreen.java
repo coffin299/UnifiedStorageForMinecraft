@@ -36,6 +36,12 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
     private int storageScroll;
     // 初回表示だけ一覧タブへ戻す
     private boolean opened;
+    // 右のスクロールバーを掴んでいるか
+    private boolean draggingScrollbar;
+    // ドラッグ中に見せる一覧位置。同期が来るまでつまみを先行させる
+    private int previewPage = -1;
+    // 直前に描いた同期ページ。サーバー反映を見て先行表示をやめる
+    private int lastSyncedPage = -1;
     // ボタン表示用の現在ソートと表示切替
     private SortMode sortMode = SortMode.NAME_ASC;
     private ViewFilter viewFilter = ViewFilter.ALL;
@@ -134,22 +140,22 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // ワールドが見えるよう、画面全体は薄く暗くするだけ
-        graphics.fill(0, 0, this.width, this.height, 0x33000000);
+        // ワールドが見えるよう、画面全体はごく薄くする
+        graphics.fill(0, 0, this.width, this.height, 0x14000000);
     }
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         int left = this.leftPos;
         int top = this.topPos;
-        // 最低限の半透明パネルと細い枠
-        graphics.fill(left, top, left + this.imageWidth, top + this.imageHeight, 0x6610141C);
+        // ワールドが透ける半透明パネルと細い枠
+        graphics.fill(left, top, left + this.imageWidth, top + this.imageHeight, 0x3A10141C);
         graphics.fill(left, top, left + this.imageWidth, top + 1, 0x88D0D8E0);
         graphics.fill(left, top + this.imageHeight - 1, left + this.imageWidth, top + this.imageHeight, 0x88D0D8E0);
         graphics.fill(left, top, left + 1, top + this.imageHeight, 0x88D0D8E0);
         graphics.fill(left + this.imageWidth - 1, top, left + this.imageWidth, top + this.imageHeight, 0x88D0D8E0);
         // タブ行の背景を付け、倉庫・ネットワーク・一覧を見つけやすくする
-        graphics.fill(left + 2, top + 1, left + this.imageWidth - 2, top + 18, 0x8810141C);
+        graphics.fill(left + 2, top + 1, left + this.imageWidth - 2, top + 18, 0x5510141C);
         if (ClientTerminalState.tab() == 0) {
             drawSlotGrid(graphics, left + ControllerGuiLayout.ITEM_X, top + ControllerGuiLayout.ITEM_Y, ControllerGuiLayout.COLS, ControllerGuiLayout.rows());
             // 作業台の 3x3 と結果枠
@@ -172,7 +178,7 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
 
     private static void drawSlot(GuiGraphics graphics, int x, int y) {
         // 中は薄く残し、枠は見える濃さにする
-        graphics.fill(x + 1, y + 1, x + 17, y + 17, 0x33000000);
+        graphics.fill(x + 1, y + 1, x + 17, y + 17, 0x18000000);
         graphics.fill(x, y, x + 18, y + 1, 0xCCD0D8E0);
         graphics.fill(x, y + 17, x + 18, y + 18, 0xCCD0D8E0);
         graphics.fill(x, y, x + 1, y + 18, 0xCCD0D8E0);
@@ -256,7 +262,15 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
             drawSmallCount(graphics, x, y, entry.count());
         }
         graphics.disableScissor();
-        drawScrollbar(graphics, sync.page(), sync.pageCount(), ControllerGuiLayout.rows());
+        // 掴んでいる間と、サーバー反映前は先行位置を使う
+        if (!this.draggingScrollbar && this.previewPage >= 0
+                && (sync.page() == this.previewPage || sync.page() != this.lastSyncedPage)) {
+            // 一致したか、別ページが届いたら先行表示をやめる
+            this.previewPage = -1;
+        }
+        this.lastSyncedPage = sync.page();
+        int page = this.previewPage >= 0 ? this.previewPage : sync.page();
+        drawScrollbar(graphics, page, sync.pageCount(), ControllerGuiLayout.rows());
     }
 
     /**
@@ -312,7 +326,8 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
             graphics.drawString(this.font, line, this.leftPos + 8, y, 0xFFFFFF, false);
             y += 10;
         }
-        drawScrollbar(graphics, this.storageScroll, Math.max(visible, sync.storages().size()), visible);
+        // 倉庫タブは一覧行数に合わせた高さでバーを出す
+        drawScrollbar(graphics, this.storageScroll, Math.max(visible, sync.storages().size()), visible, visible * 10);
     }
 
     private void renderNetwork(GuiGraphics graphics, S2CTerminalSyncPayload sync, int mouseX, int mouseY) {
@@ -376,18 +391,65 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
     }
 
     private void drawScrollbar(GuiGraphics graphics, int scroll, int total, int visible) {
-        int x = this.leftPos + ControllerGuiLayout.ITEM_X + ControllerGuiLayout.COLS * 18 + 2;
+        // 一覧タブは表示段数分の高さを使う
+        drawScrollbar(graphics, scroll, total, visible, ControllerGuiLayout.rows() * 18);
+    }
+
+    private void drawScrollbar(GuiGraphics graphics, int scroll, int total, int visible, int height) {
+        int x = scrollbarLeft();
         int y = this.topPos + ControllerGuiLayout.ITEM_Y;
-        int height = ControllerGuiLayout.rows() * 18;
-        graphics.fill(x, y, x + 6, y + height, 0x66000000);
+        // 掴みやすいよう、以前より太いバーにする
+        graphics.fill(x, y, x + 8, y + height, 0x99000000);
         int maxScroll = Math.max(0, total - visible);
         int thumb = maxScroll == 0 ? height : Math.max(12, height * visible / Math.max(visible, total));
         int thumbY = y + (maxScroll == 0 ? 0 : (height - thumb) * scroll / maxScroll);
-        graphics.fill(x, thumbY, x + 6, thumbY + thumb, 0xFFB0C4D8);
+        graphics.fill(x, thumbY, x + 8, thumbY + thumb, 0xFFE8F2FF);
+    }
+
+    /**
+     * 画面イベントからスクロールバー押下を受け取る。
+     */
+    public boolean beginScrollbarDrag(double mouseX, double mouseY, int button) {
+        S2CTerminalSyncPayload sync = ClientTerminalState.last();
+        // 左クリック以外と、バー外の押下は扱わない
+        if (button != 0 || !hitScrollbar(mouseX, mouseY, sync)) {
+            return false;
+        }
+        this.draggingScrollbar = true;
+        applyScrollbar(mouseY, sync);
+        return true;
+    }
+
+    /**
+     * 掴んでいるスクロールバーをマウス位置へ追従させる。
+     */
+    public boolean dragScrollbar(double mouseY) {
+        // 掴んでいなければ画面側のドラッグへ任せる
+        if (!this.draggingScrollbar) {
+            return false;
+        }
+        applyScrollbar(mouseY, ClientTerminalState.last());
+        return true;
+    }
+
+    /**
+     * スクロールバーの掴みを解除する。
+     */
+    public boolean endScrollbarDrag() {
+        // 掴んでいたときだけ解除を消費する
+        if (!this.draggingScrollbar) {
+            return false;
+        }
+        this.draggingScrollbar = false;
+        return true;
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        // 右余白のクリックは一覧操作より先にバーへ渡す
+        if (beginScrollbarDrag(mouseX, mouseY, button)) {
+            return true;
+        }
         S2CTerminalSyncPayload sync = ClientTerminalState.last();
         if (ClientTerminalState.tab() == 0 && sync != null) {
             int gridTop = this.topPos + ControllerGuiLayout.ITEM_Y;
@@ -467,6 +529,82 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
     }
 
     @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (dragScrollbar(mouseY)) {
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        boolean released = endScrollbarDrag();
+        // バー操作を終えたあとも、画面側の離し処理は通す
+        return super.mouseReleased(mouseX, mouseY, button) || released;
+    }
+
+    private boolean hitScrollbar(double mouseX, double mouseY, S2CTerminalSyncPayload sync) {
+        if (sync == null || (ClientTerminalState.tab() != 0 && ClientTerminalState.tab() != 1)) {
+            return false;
+        }
+        int x = scrollbarLeft();
+        int y = this.topPos + ControllerGuiLayout.ITEM_Y;
+        int height = scrollbarHeight();
+        if (ClientTerminalState.tab() == 0) {
+            int buttonY = this.topPos + ControllerGuiLayout.countsY() - 3;
+            // 段数ボタンの上ではバー判定を外す
+            if (mouseY >= buttonY && mouseX >= this.leftPos + 184) {
+                return false;
+            }
+        }
+        // バー本体だけでなく、GUI 右端までの余白も掴めるようにする
+        return mouseX >= x - 2 && mouseX < this.leftPos + this.imageWidth - 2 && mouseY >= y && mouseY < y + height;
+    }
+
+    private void applyScrollbar(double mouseY, S2CTerminalSyncPayload sync) {
+        if (sync == null) {
+            return;
+        }
+        int y = this.topPos + ControllerGuiLayout.ITEM_Y;
+        int height = scrollbarHeight();
+        // バー上の相対位置を 0〜1 に収める
+        double ratio = Mth.clamp((mouseY - y) / Math.max(1, height), 0.0D, 1.0D);
+        if (ClientTerminalState.tab() == 0) {
+            int maxScroll = Math.max(0, sync.pageCount() - ControllerGuiLayout.rows());
+            int next = (int) Math.round(ratio * maxScroll);
+            // 同期待ちでもつまみ位置を先に動かす
+            this.previewPage = next;
+            if (next != sync.page()) {
+                send(TerminalAction.SET_PAGE, 0, next, "", null);
+            }
+            return;
+        }
+        if (ClientTerminalState.tab() == 1) {
+            int maxScroll = Math.max(0, sync.storages().size() - ControllerGuiLayout.storageVisible());
+            this.storageScroll = (int) Math.round(ratio * maxScroll);
+        }
+    }
+
+    private int scrollbarLeft() {
+        // 9 列グリッドの右隣
+        return this.leftPos + ControllerGuiLayout.ITEM_X + ControllerGuiLayout.COLS * 18 + 2;
+    }
+
+    private int scrollbarHeight() {
+        if (ClientTerminalState.tab() == 1) {
+            // 倉庫タブは表示行 * 10px
+            return ControllerGuiLayout.storageVisible() * 10;
+        }
+        // 一覧タブは表示段数 * 18px
+        return ControllerGuiLayout.rows() * 18;
+    }
+
+    private boolean typing() {
+        // フォーカス中の入力欄だけ、インベントリキーを文字入力として扱う
+        return this.getFocused() instanceof EditBox box && box.canConsumeInput();
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         S2CTerminalSyncPayload sync = ClientTerminalState.last();
         if (sync == null || scrollY == 0.0) {
@@ -474,7 +612,8 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         }
         int gridLeft = this.leftPos + ControllerGuiLayout.ITEM_X;
         int gridTop = this.topPos + ControllerGuiLayout.ITEM_Y;
-        int gridRight = gridLeft + ControllerGuiLayout.COLS * 18 + 10;
+        // バーと右余白の上でもホイールで動かせるようにする
+        int gridRight = this.leftPos + this.imageWidth;
         int gridBottom = gridTop + ControllerGuiLayout.rows() * 18;
         if (mouseX < gridLeft || mouseX >= gridRight || mouseY < gridTop || mouseY >= gridBottom) {
             return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -498,22 +637,20 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (this.search.isFocused() && keyCode != GLFW.GLFW_KEY_ESCAPE) {
-            return this.search.keyPressed(keyCode, scanCode, modifiers);
-        }
-        if (this.nameBox != null && this.nameBox.isFocused() && keyCode != GLFW.GLFW_KEY_ESCAPE) {
-            if (keyCode == GLFW.GLFW_KEY_ENTER) {
+        // ESC 以外は入力欄へ渡し、E で GUI を閉じない
+        if (typing() && keyCode != GLFW.GLFW_KEY_ESCAPE) {
+            EditBox box = (EditBox) this.getFocused();
+            if (box == this.nameBox && keyCode == GLFW.GLFW_KEY_ENTER) {
                 send(TerminalAction.RENAME, 0, 0, this.nameBox.getValue(), null);
                 return true;
             }
-            return this.nameBox.keyPressed(keyCode, scanCode, modifiers);
-        }
-        if (this.colorBox != null && this.colorBox.isFocused() && keyCode != GLFW.GLFW_KEY_ESCAPE) {
-            if (keyCode == GLFW.GLFW_KEY_ENTER) {
+            if (box == this.colorBox && keyCode == GLFW.GLFW_KEY_ENTER) {
                 applyHexColor();
                 return true;
             }
-            return this.colorBox.keyPressed(keyCode, scanCode, modifiers);
+            box.keyPressed(keyCode, scanCode, modifiers);
+            // 文字キーは EditBox が false を返すので、ここで必ず消費する
+            return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }

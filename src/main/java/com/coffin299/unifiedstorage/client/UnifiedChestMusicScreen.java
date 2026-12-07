@@ -17,6 +17,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.UUID;
 
@@ -184,6 +185,17 @@ public class UnifiedChestMusicScreen extends AbstractContainerScreen<UnifiedChes
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        // 入力中は ESC 以外を消費し、E で GUI を閉じない
+        if (this.getFocused() instanceof EditBox focused && focused.canConsumeInput() && keyCode != GLFW.GLFW_KEY_ESCAPE) {
+            focused.keyPressed(keyCode, scanCode, modifiers);
+            // 文字キーは EditBox が false を返すので、ここで必ず消費する
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
     private void renderLibrary(GuiGraphics graphics) {
         graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.music.page", ClientMusicState.page() + 1, ClientMusicState.pageCount()), this.leftPos + 8, this.topPos + 120, 0xE0E0E0, false);
         graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.music.title"), this.leftPos + 8, this.topPos + 134, 0xA0A0A0, false);
@@ -223,8 +235,12 @@ public class UnifiedChestMusicScreen extends AbstractContainerScreen<UnifiedChes
         int filled = (int) (220 * (ClientMusicState.progressPercent() / 100.0F));
         graphics.fill(barLeft, barTop, barLeft + filled, barTop + 10, 0xFF40C0C0);
         graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.music.progress", ClientMusicState.progressPercent()), this.leftPos + 8, this.topPos + 142, 0xE0E0E0, false);
+        if (ClientMusicState.converting()) {
+            graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.music.converting"), this.leftPos + 8, this.topPos + 154, 0xE0C070, false);
+        }
         if (!ClientMusicState.ffmpegAvailable()) {
-            graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.music.ffmpeg_missing"), this.leftPos + 8, this.topPos + 154, 0xE0C070, false);
+            int ffmpegY = ClientMusicState.converting() ? this.topPos + 166 : this.topPos + 154;
+            graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.music.ffmpeg_missing"), this.leftPos + 8, ffmpegY, 0xE0C070, false);
         }
     }
 

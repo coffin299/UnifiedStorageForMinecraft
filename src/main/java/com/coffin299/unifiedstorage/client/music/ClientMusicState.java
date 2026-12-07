@@ -22,6 +22,8 @@ public final class ClientMusicState {
     private static int totalBytes;
     private static S2CUploadResultPayload lastResult;
     private static int tab;
+    // サーバー側の変換・登録待ち
+    private static boolean converting;
 
     private ClientMusicState() {
     }
@@ -44,6 +46,7 @@ public final class ClientMusicState {
         lastResult = payload;
         tab = 2;
         uploadId = payload.uploadId();
+        converting = false;
     }
 
     public static List<MusicTrackSummary> tracks() {
@@ -87,5 +90,13 @@ public final class ClientMusicState {
 
     public static void setTab(int value) {
         tab = value;
+    }
+
+    public static void setConverting(boolean value) {
+        converting = value;
+    }
+
+    public static boolean converting() {
+        return converting;
     }
 }

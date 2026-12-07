@@ -86,6 +86,7 @@
   "gui.unifiedstorage.music.filename": "ファイル名",
   "gui.unifiedstorage.music.save_edit": "保存",
   "gui.unifiedstorage.music.progress": "アップロード: %s%%",
+  "gui.unifiedstorage.music.converting": "変換・登録中です。完了までお待ちください。",
   "gui.unifiedstorage.music.result_ok": "アップロード成功",
   "gui.unifiedstorage.music.result_fail": "アップロード失敗",
   "gui.unifiedstorage.music.disc_ok": "レコードを生成しました",
@@ -120,5 +121,8 @@
   "message.unifiedstorage.music.delete_denied": "音源の削除は管理者のみです。",
   "message.unifiedstorage.music.inventory_full": "インベントリがいっぱいです。レコードを近くに落としました。",
   "message.unifiedstorage.music.edit_invalid": "曲名は空にできません。",
+  "message.unifiedstorage.music.converting": "音源を変換しています。完了まで切断しないでください。",
+  "message.unifiedstorage.music.upload_done": "音源「%s」の登録が完了しました。",
+  "message.unifiedstorage.music.upload_fail": "音源の登録に失敗しました。",
   "jukebox_song.unifiedstorage.network_disc": "ネットワークミュージックディスク"
 }

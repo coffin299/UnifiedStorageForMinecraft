@@ -23,12 +23,14 @@ public class MusicSoundInstance extends AbstractTickableSoundInstance {
     private final BlockPos pos;
     // 背負ったバックパック再生ではエンティティへ追従する
     private final int entityId;
+    // バニラレコードと同じカットオフ距離
+    private final int range;
 
     public MusicSoundInstance(BlockPos pos, PcmAudioStream stream) {
-        this(pos, -1, stream);
+        this(pos, -1, 64, stream);
     }
 
-    public MusicSoundInstance(BlockPos pos, int entityId, PcmAudioStream stream) {
+    public MusicSoundInstance(BlockPos pos, int entityId, int range, PcmAudioStream stream) {
         super(
                 SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath("unifiedstorage", "network_disc_silent")),
                 SoundSource.RECORDS,
@@ -36,11 +38,13 @@ public class MusicSoundInstance extends AbstractTickableSoundInstance {
         );
         this.pos = pos;
         this.entityId = entityId;
+        this.range = Math.max(8, range);
         this.stream = stream;
         this.volume = 4.0F;
         this.pitch = 1.0F;
         this.looping = false;
-        this.attenuation = SoundInstance.Attenuation.LINEAR;
+        // ストリーム再生でも距離減衰が効くよう、音量は tick で直接落とす
+        this.attenuation = SoundInstance.Attenuation.NONE;
         this.x = pos.getX() + 0.5;
         this.y = pos.getY() + 0.5;
         this.z = pos.getZ() + 0.5;
@@ -62,12 +66,28 @@ public class MusicSoundInstance extends AbstractTickableSoundInstance {
                 this.x = entity.getX();
                 this.y = entity.getY() + entity.getBbHeight() * 0.5D;
                 this.z = entity.getZ();
+                applyDistanceVolume();
                 return;
             }
         }
         this.x = this.pos.getX() + 0.5;
         this.y = this.pos.getY() + 0.5;
         this.z = this.pos.getZ() + 0.5;
+        applyDistanceVolume();
+    }
+
+    private void applyDistanceVolume() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null) {
+            return;
+        }
+        // 聞き手から音源までの距離で線形減衰する
+        double dx = this.x - minecraft.player.getX();
+        double dy = this.y - minecraft.player.getY();
+        double dz = this.z - minecraft.player.getZ();
+        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        float factor = (float) Math.max(0.0D, 1.0D - (distance / this.range));
+        this.volume = 4.0F * factor;
     }
 
     @Override
