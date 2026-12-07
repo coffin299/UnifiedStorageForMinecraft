@@ -12,7 +12,7 @@ Minecraft 1.21.1 / NeoForge 向けのストレージ統合 Mod です。チェ�
 
 1. NeoForge 1.21.1 を導入する
 2. [Releases](../../releases) から `unifiedstorage-*.jar` を取得する
-3. `.minecraft/mods` またはサーバーの `mods` に置く
+3. `.minecraft/mods` またはサーバーの `mods` に置く。専用サーバーでもクライアントと同じ jar を入れる
 
 ## Local build
 
@@ -51,7 +51,7 @@ gradlew.bat runGameTestServer
 5. 選択後、別の Controller を右クリックすると同一ディメンション内でネットワークを接続する。Shift + 右クリックで切断する
 6. Controller を右クリックすると統合 GUI が開く。ホッパーは Controller へ搬入できる
 
-Unified Chest Music を右クリックすると音楽 GUI が開く。PC 内の MP3 / OGG / OPUS をアップロードするとサーバー共有ライブラリへ登録され、Network Music Disc を生成できる。ライブラリで音源を選ぶと、曲名・アーティスト名・表示用ファイル名を編集して保存できる。レコードはバニラのジュークボックスへ入れると再生する。サーバーが PCM を中継し、到達距離と減衰はバニラレコードと同じ（最大 64 ブロック、線形減衰）。
+Unified Chest Music を右クリックすると音楽 GUI が開く。PC 内の MP3 / OGG / OPUS をアップロードするとサーバー共有ライブラリへ登録され、Network Music Disc を生成できる。ライブラリで音源を選ぶと、曲名・アーティスト名・表示用ファイル名を編集して保存できる。レコードはバニラのジュークボックスへ入れると再生する。再生処理はサーバー側で行い、PCM を近くのプレイヤーへ中継する。到達距離と減衰はバニラレコードと同じ（最大 64 ブロック、線形減衰）。専用サーバーではクライアントだけでなくサーバーの `mods` も更新する。
 
 音源は `config/unifiedstorage/music/` に保存する。FFmpeg が PATH にあれば再生用 OGG へ変換する。無い場合は Java デコードで再生し、GUI とログにその旨を出す。OGG のデコードは Minecraft 同梱の JOrbis を使い、MP3 / OPUS 用ライブラリだけ Mod jar に同梱する。
 

@@ -66,10 +66,13 @@ public final class PcmAudioStream implements AudioStream {
             buffer.put(this.current, this.offset, copy);
             this.offset += copy;
         }
-        // まだ届いていない PCM 待ちは無音 1 フレームで繋ぎ、空バッファで終了扱いにしない
+        // PCM 未到着時は要求サイズ分の無音を返し、OpenAL キューが空になって停止しないようにする
         if (buffer.position() == 0 && !this.closed) {
             int frameBytes = Math.max(2, this.format.getFrameSize());
-            int silence = Math.min(capacity, frameBytes);
+            int silence = capacity - (capacity % frameBytes);
+            if (silence <= 0) {
+                silence = Math.min(capacity, frameBytes);
+            }
             for (int i = 0; i < silence; i++) {
                 buffer.put((byte) 0);
             }

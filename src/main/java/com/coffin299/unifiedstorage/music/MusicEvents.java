@@ -72,7 +72,7 @@ public final class MusicEvents {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(receiveCanceled = true)
     public static void onRightClick(PlayerInteractEvent.RightClickBlock event) {
         if (event.getLevel() instanceof ServerLevel level && level.getBlockState(event.getPos()).is(Blocks.JUKEBOX)) {
             PlaybackManager.trackJukebox(level, event.getPos());

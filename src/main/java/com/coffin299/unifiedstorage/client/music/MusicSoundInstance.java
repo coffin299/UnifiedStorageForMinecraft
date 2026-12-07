@@ -39,6 +39,12 @@ public class MusicSoundInstance extends AbstractTickableSoundInstance {
     }
 
     @Override
+    public boolean canStartSilent() {
+        // レコード音量が一時的に 0 でもストリームを開始する
+        return true;
+    }
+
+    @Override
     public void tick() {
         this.x = this.pos.getX() + 0.5;
         this.y = this.pos.getY() + 0.5;

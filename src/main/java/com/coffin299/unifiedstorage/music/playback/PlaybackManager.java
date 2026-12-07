@@ -63,6 +63,24 @@ public final class PlaybackManager {
         stop(key);
     }
 
+    public static void scanNearPlayers(MinecraftServer server) {
+        for (ServerLevel level : server.getAllLevels()) {
+            for (ServerPlayer player : level.players()) {
+                int chunkX = player.chunkPosition().x;
+                int chunkZ = player.chunkPosition().z;
+                // 再生距離 64 を覆うチャンク半径
+                for (int x = chunkX - 4; x <= chunkX + 4; x++) {
+                    for (int z = chunkZ - 4; z <= chunkZ + 4; z++) {
+                        if (!level.hasChunk(x, z)) {
+                            continue;
+                        }
+                        scanChunk(level, level.getChunk(x, z));
+                    }
+                }
+            }
+        }
+    }
+
     public static void scanChunk(ServerLevel level, net.minecraft.world.level.chunk.LevelChunk chunk) {
         for (BlockEntity entity : chunk.getBlockEntities().values()) {
             if (entity instanceof JukeboxBlockEntity) {
@@ -88,6 +106,8 @@ public final class PlaybackManager {
             stopAll();
             return;
         }
+        // Chunk 監視漏れでも、プレイヤー周辺のジュークボックスを毎 tick 拾う
+        scanNearPlayers(server);
         for (GlobalPos key : Set.copyOf(JUKEBOXES)) {
             ServerLevel level = server.getLevel(key.dimension());
             if (level == null || !level.isLoaded(key.pos())) {
@@ -99,7 +119,7 @@ public final class PlaybackManager {
                 untrackJukebox(level, key.pos());
                 continue;
             }
-            ItemStack stack = jukebox.getItem(0);
+            ItemStack stack = jukebox.getTheItem();
             PlaybackSession session = SESSIONS.get(key);
             if (isNetworkDisc(stack)) {
                 UUID trackId = trackIdOf(stack);
@@ -165,7 +185,7 @@ public final class PlaybackManager {
                         return;
                     }
                     BlockEntity entity = level.getBlockEntity(key.pos());
-                    if (!(entity instanceof JukeboxBlockEntity jukebox) || !isNetworkDisc(jukebox.getItem(0))) {
+                    if (!(entity instanceof JukeboxBlockEntity jukebox) || !isNetworkDisc(jukebox.getTheItem())) {
                         return;
                     }
                     if (SESSIONS.containsKey(key)) {
@@ -173,6 +193,14 @@ public final class PlaybackManager {
                     }
                     PlaybackSession session = new PlaybackSession(UUID.randomUUID(), key.dimension(), key.pos(), track.get().id(), audio);
                     SESSIONS.put(key, session);
+                    UnifiedStorage.LOGGER.info(
+                            "Started network disc playback at {} track {} ({} Hz, {} ch, {} samples)",
+                            key.pos(),
+                            track.get().id(),
+                            audio.sampleRate(),
+                            audio.channels(),
+                            audio.samples().length
+                    );
                     updateListeners(level, session);
                 });
             } catch (Exception exception) {

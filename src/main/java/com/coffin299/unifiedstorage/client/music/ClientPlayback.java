@@ -4,6 +4,7 @@ import com.coffin299.unifiedstorage.music.packet.S2CAudioChunkPayload;
 import com.coffin299.unifiedstorage.music.packet.S2CBufferStatusPayload;
 import com.coffin299.unifiedstorage.music.packet.S2CListenerJoinPayload;
 import com.coffin299.unifiedstorage.music.packet.S2CListenerLeavePayload;
+import com.coffin299.unifiedstorage.UnifiedStorage;
 import com.coffin299.unifiedstorage.music.packet.S2CPlaybackStartPayload;
 import net.minecraft.client.Minecraft;
 
@@ -28,6 +29,7 @@ public final class ClientPlayback {
         Session session = new Session(stream, instance);
         SESSIONS.put(payload.sessionId(), session);
         Minecraft.getInstance().getSoundManager().play(instance);
+        UnifiedStorage.LOGGER.info("Client started network disc sound at {}", payload.jukeboxPos());
     }
 
     public static void stop(UUID sessionId) {
