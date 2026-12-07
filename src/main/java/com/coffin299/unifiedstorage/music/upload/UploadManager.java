@@ -171,8 +171,9 @@ public final class UploadManager {
                     track.artist(),
                     track.durationSeconds()
             ));
-        } catch (Exception exception) {
-            UnifiedStorage.LOGGER.warn("Upload finish failed", exception);
+        } catch (Throwable throwable) {
+            // NoClassDefFoundError など Exception 以外もアップロード失敗として返す
+            UnifiedStorage.LOGGER.warn("Upload finish failed", throwable);
             fail(player, session.uploadId, "invalid_audio");
         }
     }

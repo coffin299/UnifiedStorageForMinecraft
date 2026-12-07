@@ -1,13 +1,13 @@
 package com.coffin299.unifiedstorage.music.audio;
 
-import com.jcraft.jorbis.Block;
-import com.jcraft.jorbis.Comment;
-import com.jcraft.jorbis.DspState;
-import com.jcraft.jorbis.Info;
-import com.jcraft.jogg.Packet;
-import com.jcraft.jogg.Page;
-import com.jcraft.jogg.StreamState;
-import com.jcraft.jogg.SyncState;
+import com.coffin299.unifiedstorage.shadow.jcraft.jorbis.Block;
+import com.coffin299.unifiedstorage.shadow.jcraft.jorbis.Comment;
+import com.coffin299.unifiedstorage.shadow.jcraft.jorbis.DspState;
+import com.coffin299.unifiedstorage.shadow.jcraft.jorbis.Info;
+import com.coffin299.unifiedstorage.shadow.jcraft.jogg.Packet;
+import com.coffin299.unifiedstorage.shadow.jcraft.jogg.Page;
+import com.coffin299.unifiedstorage.shadow.jcraft.jogg.StreamState;
+import com.coffin299.unifiedstorage.shadow.jcraft.jogg.SyncState;
 import javazoom.jl.decoder.Bitstream;
 import javazoom.jl.decoder.Decoder;
 import javazoom.jl.decoder.Header;
