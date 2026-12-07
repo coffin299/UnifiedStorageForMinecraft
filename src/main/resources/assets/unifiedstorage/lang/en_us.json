@@ -12,7 +12,7 @@
   "tooltip.unifiedstorage.linker.unselected": "No network selected",
   "tooltip.unifiedstorage.linker.use_controller": "Right-click Controller: select / switch network",
   "tooltip.unifiedstorage.linker.use_storage": "Right-click chest etc.: link storage and set its name to the network name",
-  "tooltip.unifiedstorage.linker.use_unlink": "Shift + Right-click: unlink and restore the previous name",
+  "tooltip.unifiedstorage.linker.use_unlink": "Shift + Right-click: unlink, restore the previous name, and clear the color. Breaking it also unlinks",
   "tooltip.unifiedstorage.linker.use_bridge": "After selecting, Shift + right-click another Controller: connect or disconnect",
   "tooltip.unifiedstorage.linker.use_dimension": "Use in the same dimension as the selected network",
   "tooltip.unifiedstorage.linker.look": "Look at a block to see its network (NONE if unlinked)",

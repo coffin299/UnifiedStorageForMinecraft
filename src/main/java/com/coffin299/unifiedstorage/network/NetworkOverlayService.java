@@ -3,6 +3,9 @@ package com.coffin299.unifiedstorage.network;
 import com.coffin299.unifiedstorage.data.NetworkSavedData;
 import com.coffin299.unifiedstorage.networkpacket.S2CNetworkOverlayPayload;
 import com.coffin299.unifiedstorage.storage.DoubleChestNormalizer;
+import com.coffin299.unifiedstorage.storage.StorageAdapterFactory;
+import com.coffin299.unifiedstorage.storage.StorageLinkService;
+import com.coffin299.unifiedstorage.storage.StorageStatus;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -41,6 +44,8 @@ public final class NetworkOverlayService {
     }
 
     private static S2CNetworkOverlayPayload build(ServerPlayer player) {
+        // 消えた登録を先に外し、置き直したチェストへ色を送らない
+        StorageLinkService.dropMissingLoaded(player.serverLevel());
         ResourceLocation dimension = player.serverLevel().dimension().location();
         Map<BlockPos, Integer> unique = new LinkedHashMap<>();
         // 照準表示用。先に入れた所属を優先する
@@ -109,6 +114,10 @@ public final class NetworkOverlayService {
         }
         BlockState state = level.getBlockState(pos);
         if (!(state.getBlock() instanceof ChestBlock)) {
+            return;
+        }
+        // 登録が外れた位置や、壊れたあとに置き直した箱は塗らない
+        if (StorageAdapterFactory.status(level, pos) == StorageStatus.MISSING) {
             return;
         }
         unique.putIfAbsent(pos.immutable(), color);

@@ -14,6 +14,7 @@ import com.coffin299.unifiedstorage.storage.DoubleChestNormalizer;
 import com.coffin299.unifiedstorage.storage.ItemStackKey;
 import com.coffin299.unifiedstorage.storage.StorageAdapter;
 import com.coffin299.unifiedstorage.storage.StorageAdapterFactory;
+import com.coffin299.unifiedstorage.storage.StorageLinkService;
 import com.coffin299.unifiedstorage.storage.StorageNameService;
 import com.coffin299.unifiedstorage.storage.StorageStatus;
 import net.minecraft.core.BlockPos;
@@ -239,6 +240,64 @@ public final class UnifiedStorageGameTests {
         StorageNameService.restore(level.getServer(), network, record);
         helper.assertTrue(chest.getCustomName() != null, "original name missing");
         helper.assertTrue("Old Chest".equals(chest.getCustomName().getString()), "original name not restored");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void brokenChestDropsLink(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos controller = new BlockPos(1, 1, 1);
+        BlockPos chestPos = new BlockPos(2, 1, 1);
+        helper.setBlock(controller, ModBlocks.STORAGE_CONTROLLER.get());
+        helper.setBlock(chestPos, Blocks.CHEST);
+        StorageNetwork network = NetworkLookup.findByController(
+                level.getServer(),
+                level.dimension().location(),
+                helper.absolutePos(controller)
+        );
+        StorageRecord record = record(level, helper.absolutePos(chestPos));
+        network.storages().put(record.identityKey(), record);
+        // 壊す直前の状態で登録を外す
+        StorageLinkService.onImminentBreak(level, helper.absolutePos(chestPos));
+        helper.assertTrue(network.storages().get(record.identityKey()) == null, "broken chest stayed linked");
+        // 同じ位置へ置き直しても、新しいチェストは未登録のまま
+        helper.setBlock(chestPos, Blocks.AIR);
+        helper.setBlock(chestPos, Blocks.CHEST);
+        helper.assertTrue(network.storages().isEmpty(), "replaced chest inherited link");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void unlinkRemovesCoveringRecords(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos controller = new BlockPos(1, 1, 1);
+        BlockPos left = new BlockPos(2, 1, 1);
+        BlockPos right = new BlockPos(3, 1, 1);
+        helper.setBlock(controller, ModBlocks.STORAGE_CONTROLLER.get());
+        helper.setBlock(left, Blocks.CHEST.defaultBlockState()
+                .setValue(ChestBlock.FACING, Direction.NORTH)
+                .setValue(net.minecraft.world.level.block.state.properties.ChestType.LEFT));
+        helper.setBlock(right, Blocks.CHEST.defaultBlockState()
+                .setValue(ChestBlock.FACING, Direction.NORTH)
+                .setValue(net.minecraft.world.level.block.state.properties.ChestType.RIGHT));
+        StorageNetwork network = NetworkLookup.findByController(
+                level.getServer(),
+                level.dimension().location(),
+                helper.absolutePos(controller)
+        );
+        // 左右が別登録のまま残っていても、片方の解除で両方外す
+        StorageRecord leftRecord = record(level, helper.absolutePos(left));
+        StorageRecord rightRecord = record(level, helper.absolutePos(right));
+        network.storages().put(leftRecord.identityKey(), leftRecord);
+        network.storages().put(rightRecord.identityKey(), rightRecord);
+        boolean removed = StorageLinkService.unlinkCovering(
+                level,
+                network,
+                network.owner(),
+                helper.absolutePos(right)
+        );
+        helper.assertTrue(removed, "unlink missed covering records");
+        helper.assertTrue(network.storages().isEmpty(), "unlink left overlay records");
         helper.succeed();
     }
 

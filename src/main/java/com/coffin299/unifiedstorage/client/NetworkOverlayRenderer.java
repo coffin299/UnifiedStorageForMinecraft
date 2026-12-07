@@ -62,6 +62,11 @@ public final class NetworkOverlayRenderer {
             if (!(state.getBlock() instanceof ChestBlock)) {
                 continue;
             }
+            // 所属が外れた座標は、古い一覧が残っていても塗らない
+            if (ClientNetworkOverlay.find(pos) == null
+                    && ClientNetworkOverlay.find(DoubleChestNormalizer.canonicalPos(minecraft.level, pos)) == null) {
+                continue;
+            }
             BlockPos canonical = DoubleChestNormalizer.canonicalPos(minecraft.level, pos);
             if (!drawn.add(canonical)) {
                 continue;

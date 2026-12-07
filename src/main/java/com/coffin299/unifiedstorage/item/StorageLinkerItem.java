@@ -12,6 +12,7 @@ import com.coffin299.unifiedstorage.network.StorageRecord;
 import com.coffin299.unifiedstorage.registry.ModDataComponents;
 import com.coffin299.unifiedstorage.storage.DoubleChestNormalizer;
 import com.coffin299.unifiedstorage.storage.StorageAdapterFactory;
+import com.coffin299.unifiedstorage.storage.StorageLinkService;
 import com.coffin299.unifiedstorage.storage.StorageNameService;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -176,17 +177,17 @@ public class StorageLinkerItem extends Item {
         BlockPos canonical = DoubleChestNormalizer.canonicalPos(level, pos);
         StorageRecord record = new StorageRecord(dimension, canonical, face, 0, new StorageFilter());
         if (unlink) {
-            // 外す前に、登録時の名前へ戻す
-            StorageRecord existing = network.storages().get(record.identityKey());
-            if (existing != null) {
-                StorageNameService.restore(level.getServer(), network, existing);
-            }
-            network.storages().remove(record.identityKey());
-            NetworkSavedData.get(level.getServer()).markDirty();
-            NetworkRuntime.cache().markDirty(network.id());
-            if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
-                NetworkOverlayService.syncDimension(level);
-                NetworkOverlayService.sync(serverPlayer);
+            // 正規座標だけでなく、同じ箱の別登録も外して色を残さない
+            boolean removed = StorageLinkService.unlinkCovering(
+                    level,
+                    network,
+                    player.getUUID(),
+                    pos
+            );
+            if (!removed) {
+                // 対象ネットワークに登録が無ければ外せていない
+                player.displayClientMessage(Component.translatable("message.unifiedstorage.linker.not_storage"), true);
+                return InteractionResult.FAIL;
             }
             player.displayClientMessage(Component.translatable("message.unifiedstorage.linker.unlinked", "storage"), true);
             return InteractionResult.CONSUME;

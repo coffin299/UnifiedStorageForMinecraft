@@ -12,7 +12,7 @@
   "tooltip.unifiedstorage.linker.unselected": "ネットワーク未選択",
   "tooltip.unifiedstorage.linker.use_controller": "コントローラーを右クリック: ネットワークを選択 / 切り替え",
   "tooltip.unifiedstorage.linker.use_storage": "チェスト等を右クリック: ストレージを登録し、名前をネットワーク名にする",
-  "tooltip.unifiedstorage.linker.use_unlink": "Shift + 右クリック: 登録を解除し、元の名前へ戻す",
+  "tooltip.unifiedstorage.linker.use_unlink": "Shift + 右クリック: 登録を解除し、元の名前へ戻す。色も消える。壊すと登録も外れる",
   "tooltip.unifiedstorage.linker.use_bridge": "選択後、別のコントローラーを Shift + 右クリック: 接続 / 切断",
   "tooltip.unifiedstorage.linker.use_dimension": "選択したネットワークと同じディメンションで使う",
   "tooltip.unifiedstorage.linker.look": "ブロックを見ると所属ネットワークを表示（未所属は NONE）",

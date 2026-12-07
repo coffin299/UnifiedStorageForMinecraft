@@ -17,6 +17,7 @@ import com.coffin299.unifiedstorage.network.StorageRecord;
 import com.coffin299.unifiedstorage.storage.ItemStackKey;
 import com.coffin299.unifiedstorage.storage.StorageAdapter;
 import com.coffin299.unifiedstorage.storage.StorageAdapterFactory;
+import com.coffin299.unifiedstorage.storage.StorageLinkService;
 import com.coffin299.unifiedstorage.storage.StorageNameService;
 import com.coffin299.unifiedstorage.storage.StorageStatus;
 import com.coffin299.unifiedstorage.storage.VirtualInventoryCache;
@@ -278,13 +279,12 @@ public final class ServerPayloadHandler {
         }
         StorageRecord removed = network.storages().get(payload.text());
         if (removed != null) {
-            // GUI 解除でも、付けたネットワーク名を元へ戻す
-            StorageNameService.restore(player.server, network, removed);
-            network.storages().remove(payload.text());
+            // GUI 解除でも、同じ箱の別登録まで外して色を残さない
+            StorageLinkService.unlinkKey(player.serverLevel(), network, payload.text());
         }
         NetworkRuntime.cache().markDirty(network.id());
         NetworkSavedData.get(player.server).markDirty();
-        NetworkOverlayService.syncDimension(player.serverLevel());
+        NetworkOverlayService.syncAll(player.server);
     }
 
     private static void setPriority(StorageNetwork network, C2STerminalPayload payload) {
