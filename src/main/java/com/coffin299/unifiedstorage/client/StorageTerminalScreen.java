@@ -63,7 +63,9 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
                 .bounds(this.leftPos + 134, this.topPos + 2, 52, 16).build());
         this.savePatternButton = this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.save_pattern"), b ->
                 send(TerminalAction.SAVE_PATTERN, 0, 0, "", null)
-        ).bounds(this.leftPos + ControllerGuiLayout.PATTERN_X, this.topPos + 268, 90, 16).build());
+        ).bounds(this.leftPos + ControllerGuiLayout.PATTERN_X, this.topPos + ControllerGuiLayout.PATTERN_BUTTON_Y, 82, 16).build());
+        // 開いた直後は一覧と作業台を出す
+        ClientTerminalState.setTab(0);
         send(TerminalAction.REQUEST_SYNC, 0, 0, "", null);
     }
 
@@ -85,9 +87,12 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         graphics.fill(left + this.imageWidth - 1, top, left + this.imageWidth, top + this.imageHeight, 0x88D0D8E0);
         if (ClientTerminalState.tab() == 0) {
             drawSlotGrid(graphics, left + ControllerGuiLayout.ITEM_X, top + ControllerGuiLayout.ITEM_Y, ControllerGuiLayout.COLS, ControllerGuiLayout.ROWS);
+            // 作業台の 3x3 と結果枠
             drawSlotGrid(graphics, left + ControllerGuiLayout.CRAFT_X, top + ControllerGuiLayout.CRAFT_Y, 3, 3);
+            drawArrow(graphics, left + ControllerGuiLayout.CRAFT_X + 58, top + ControllerGuiLayout.RESULT_Y + 5);
             drawSlot(graphics, left + ControllerGuiLayout.RESULT_X, top + ControllerGuiLayout.RESULT_Y);
         }
+        // メインインベントリとホットバーの枠
         drawSlotGrid(graphics, left + ControllerGuiLayout.INV_X, top + ControllerGuiLayout.INV_Y, 9, 3);
         drawSlotGrid(graphics, left + ControllerGuiLayout.INV_X, top + ControllerGuiLayout.HOTBAR_Y, 9, 1);
     }
@@ -101,11 +106,18 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
     }
 
     private static void drawSlot(GuiGraphics graphics, int x, int y) {
-        // 枠線だけ残し、中は透過させる
-        graphics.fill(x, y, x + 18, y + 1, 0x66C5D0DC);
-        graphics.fill(x, y + 17, x + 18, y + 18, 0x66C5D0DC);
-        graphics.fill(x, y, x + 1, y + 18, 0x66C5D0DC);
-        graphics.fill(x + 17, y, x + 18, y + 18, 0x66C5D0DC);
+        // 中は薄く残し、枠は見える濃さにする
+        graphics.fill(x + 1, y + 1, x + 17, y + 17, 0x33000000);
+        graphics.fill(x, y, x + 18, y + 1, 0xCCD0D8E0);
+        graphics.fill(x, y + 17, x + 18, y + 18, 0xCCD0D8E0);
+        graphics.fill(x, y, x + 1, y + 18, 0xCCD0D8E0);
+        graphics.fill(x + 17, y, x + 18, y + 18, 0xCCD0D8E0);
+    }
+
+    private static void drawArrow(GuiGraphics graphics, int x, int y) {
+        // 作業台から結果枠への向きを示す
+        graphics.fill(x, y + 3, x + 10, y + 5, 0xCCD0D8E0);
+        graphics.fill(x + 8, y + 1, x + 12, y + 7, 0xCCD0D8E0);
     }
 
     @Override

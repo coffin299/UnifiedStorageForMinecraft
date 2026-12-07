@@ -154,11 +154,42 @@ public final class ServerPayloadHandler {
             return;
         }
         ItemStack leftover = extracted.copy();
-        player.getInventory().add(leftover);
+        // ホットバーではなくメインインベントリへ入れる
+        addToMainInventory(player, leftover);
         if (!leftover.isEmpty()) {
             // 入りきらなければ戻す
             NetworkRuntime.transfer().insert(player.server, network.id(), leftover);
         }
+    }
+
+    /**
+     * メインインベントリ（スロット 9-35）だけへ入れる。ホットバーは使わない。
+     */
+    private static void addToMainInventory(ServerPlayer player, ItemStack stack) {
+        // 先に同じアイテムの余り枠へ足す
+        for (int slot = 9; slot < 36 && !stack.isEmpty(); slot++) {
+            ItemStack existing = player.getInventory().getItem(slot);
+            if (existing.isEmpty() || !ItemStack.isSameItemSameComponents(existing, stack)) {
+                continue;
+            }
+            int space = existing.getMaxStackSize() - existing.getCount();
+            if (space <= 0) {
+                continue;
+            }
+            int moved = Math.min(space, stack.getCount());
+            existing.grow(moved);
+            stack.shrink(moved);
+            player.getInventory().setItem(slot, existing);
+        }
+        // 空き枠へ置く
+        for (int slot = 9; slot < 36 && !stack.isEmpty(); slot++) {
+            if (!player.getInventory().getItem(slot).isEmpty()) {
+                continue;
+            }
+            player.getInventory().setItem(slot, stack.copy());
+            stack.setCount(0);
+        }
+        player.getInventory().setChanged();
     }
 
     /**

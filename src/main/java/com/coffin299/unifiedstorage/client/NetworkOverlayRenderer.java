@@ -3,6 +3,8 @@ package com.coffin299.unifiedstorage.client;
 import com.coffin299.unifiedstorage.network.NetworkColor;
 import com.coffin299.unifiedstorage.networkpacket.S2CNetworkOverlayPayload;
 import com.coffin299.unifiedstorage.storage.DoubleChestNormalizer;
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -21,18 +23,21 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * 登録チェストへ薄い加算色を載せる。
+ * 登録チェストの元テクスチャへ識別色を乗算する。
  */
 public final class NetworkOverlayRenderer {
-    // 薄い加算用の強度
-    private static final float ADDITIVE_STRENGTH = 0.22F;
-    private static final RenderType ADDITIVE = OverlayRenderType.ADDITIVE;
+    // 白へ寄せて木目を残す乗算強度
+    private static final float MULTIPLY_STRENGTH = 0.55F;
+    // チェスト外形より少し外側へ出し、面の重なりを避ける
+    private static final float OUTER_EXPAND = 0.004F;
+    private static final RenderType MULTIPLY = OverlayRenderType.MULTIPLY;
 
     private NetworkOverlayRenderer() {
     }
 
     public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
+        // チェスト描画直後に重ね、半透明パスとの前後関係を安定させる
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
@@ -42,7 +47,7 @@ public final class NetworkOverlayRenderer {
         PoseStack poseStack = event.getPoseStack();
         Vec3 camera = event.getCamera().getPosition();
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
-        VertexConsumer consumer = buffers.getBuffer(ADDITIVE);
+        VertexConsumer consumer = buffers.getBuffer(MULTIPLY);
         poseStack.pushPose();
         // カメラ相対座標へ移す
         poseStack.translate(-camera.x, -camera.y, -camera.z);
@@ -71,20 +76,22 @@ public final class NetworkOverlayRenderer {
             drawChestBox(poseStack, consumer, pos, other, entry.color());
         }
         poseStack.popPose();
-        buffers.endBatch(ADDITIVE);
+        buffers.endBatch(MULTIPLY);
     }
 
     private static void drawChestBox(PoseStack poseStack, VertexConsumer consumer, BlockPos pos, BlockPos other, int color) {
-        // 単体は外周を少し内側へ寄せる
-        float minX = Math.min(pos.getX(), other.getX()) + 0.061F;
-        float minY = pos.getY() + 0.0F;
-        float minZ = Math.min(pos.getZ(), other.getZ()) + 0.061F;
-        float maxX = Math.max(pos.getX(), other.getX()) + 0.939F;
-        float maxY = pos.getY() + 0.876F;
-        float maxZ = Math.max(pos.getZ(), other.getZ()) + 0.939F;
-        float r = NetworkColor.red(color) * ADDITIVE_STRENGTH;
-        float g = NetworkColor.green(color) * ADDITIVE_STRENGTH;
-        float b = NetworkColor.blue(color) * ADDITIVE_STRENGTH;
+        // バニラチェストは 1px 内側。その外側へ少し広げて元面を覆う
+        float inset = 0.0625F - OUTER_EXPAND;
+        float minX = Math.min(pos.getX(), other.getX()) + inset;
+        float minY = pos.getY();
+        float minZ = Math.min(pos.getZ(), other.getZ()) + inset;
+        float maxX = Math.max(pos.getX(), other.getX()) + 1.0F - inset;
+        float maxY = pos.getY() + 0.875F + OUTER_EXPAND;
+        float maxZ = Math.max(pos.getZ(), other.getZ()) + 1.0F - inset;
+        // 白と識別色を混ぜ、乗算後も木目が残るようにする
+        float r = mixWhite(NetworkColor.red(color));
+        float g = mixWhite(NetworkColor.green(color));
+        float b = mixWhite(NetworkColor.blue(color));
         PoseStack.Pose pose = poseStack.last();
         quad(consumer, pose, minX, minY, minZ, maxX, minY, minZ, maxX, minY, maxZ, minX, minY, maxZ, r, g, b);
         quad(consumer, pose, minX, maxY, minZ, minX, maxY, maxZ, maxX, maxY, maxZ, maxX, maxY, minZ, r, g, b);
@@ -92,6 +99,11 @@ public final class NetworkOverlayRenderer {
         quad(consumer, pose, minX, minY, maxZ, maxX, minY, maxZ, maxX, maxY, maxZ, minX, maxY, maxZ, r, g, b);
         quad(consumer, pose, minX, minY, minZ, minX, minY, maxZ, minX, maxY, maxZ, minX, maxY, minZ, r, g, b);
         quad(consumer, pose, maxX, minY, minZ, maxX, maxY, minZ, maxX, maxY, maxZ, maxX, minY, maxZ, r, g, b);
+    }
+
+    private static float mixWhite(float channel) {
+        // 1 に近いほど元テクスチャを残す
+        return 1.0F - MULTIPLY_STRENGTH + channel * MULTIPLY_STRENGTH;
     }
 
     private static void quad(
@@ -113,19 +125,33 @@ public final class NetworkOverlayRenderer {
      * protected な RenderStateShard へアクセスするための入れ物。
      */
     private static final class OverlayRenderType extends RenderStateShard {
-        private static final RenderType ADDITIVE = RenderType.create(
-                "unifiedstorage_chest_additive",
+        // 既に描いたチェスト色へ識別色を掛ける
+        private static final TransparencyStateShard MULTIPLY_TRANSPARENCY = new TransparencyStateShard(
+                "unifiedstorage_multiply_transparency",
+                () -> {
+                    RenderSystem.enableBlend();
+                    RenderSystem.blendFunc(GlStateManager.SourceFactor.DST_COLOR, GlStateManager.DestFactor.ZERO);
+                },
+                () -> {
+                    RenderSystem.disableBlend();
+                    RenderSystem.defaultBlendFunc();
+                }
+        );
+
+        private static final RenderType MULTIPLY = RenderType.create(
+                "unifiedstorage_chest_multiply",
                 DefaultVertexFormat.POSITION_COLOR,
                 VertexFormat.Mode.QUADS,
                 256,
                 false,
-                true,
+                false,
                 RenderType.CompositeState.builder()
                         .setShaderState(POSITION_COLOR_SHADER)
-                        .setTransparencyState(ADDITIVE_TRANSPARENCY)
+                        .setTransparencyState(MULTIPLY_TRANSPARENCY)
                         .setCullState(NO_CULL)
                         .setWriteMaskState(COLOR_WRITE)
                         .setDepthTestState(LEQUAL_DEPTH_TEST)
+                        .setLayeringState(POLYGON_OFFSET_LAYERING)
                         .createCompositeState(false)
         );
 

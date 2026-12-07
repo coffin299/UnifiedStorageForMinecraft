@@ -12,17 +12,18 @@ public final class ControllerGuiLayout {
     public static final int ITEM_Y = 48;
     public static final int COLS = 9;
     public static final int ROWS = 9;
-    // 一覧の下にクラフトを置く
+    // 一覧の下に作業台を置く
     public static final int CRAFT_X = 8;
-    public static final int CRAFT_Y = 232;
-    public static final int RESULT_X = 70;
-    public static final int RESULT_Y = 250;
-    public static final int PATTERN_X = 96;
-    public static final int PATTERN_Y = 232;
+    public static final int CRAFT_Y = 226;
+    public static final int RESULT_X = 78;
+    public static final int RESULT_Y = 244;
+    public static final int PATTERN_X = 104;
+    public static final int PATTERN_Y = 226;
+    public static final int PATTERN_BUTTON_Y = 262;
     // プレイヤーインベントリ
     public static final int INV_X = 16;
-    public static final int INV_Y = 292;
-    public static final int HOTBAR_Y = 350;
+    public static final int INV_Y = 286;
+    public static final int HOTBAR_Y = 344;
     // 倉庫タブの表示行数
     public static final int STORAGE_VISIBLE = 16;
 

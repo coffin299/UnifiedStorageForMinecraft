@@ -138,7 +138,8 @@ public class StorageTerminalMenu extends AbstractContainerMenu {
         }
         ItemStack original = slot.getItem().copy();
         if (index == 0) {
-            if (!this.moveItemStackTo(slot.getItem(), 10, 46, true)) {
+            // クラフト結果の Shift 取り出しはメインインベントリから入れる
+            if (!this.moveItemStackTo(slot.getItem(), 10, 46, false)) {
                 return ItemStack.EMPTY;
             }
             slot.onQuickCraft(slot.getItem(), original);
