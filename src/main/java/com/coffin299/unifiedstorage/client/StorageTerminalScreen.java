@@ -8,6 +8,7 @@ import com.coffin299.unifiedstorage.networkpacket.S2CTerminalSyncPayload;
 import com.coffin299.unifiedstorage.networkpacket.SortMode;
 import com.coffin299.unifiedstorage.networkpacket.TerminalAction;
 import com.coffin299.unifiedstorage.networkpacket.ViewFilter;
+import com.coffin299.unifiedstorage.storage.ItemSearch;
 import com.coffin299.unifiedstorage.storage.ItemStackKey;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -20,6 +21,9 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Controller 統合 GUI。一覧はスクロール表示。
@@ -35,14 +39,14 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
     private Button savePatternButton;
     // 倉庫タブ用のローカルスクロール行
     private int storageScroll;
+    // 検索後の一覧スクロール行
+    private int itemPage;
     // 初回表示だけ一覧タブへ戻す
     private boolean opened;
     // 右のスクロールバーを掴んでいるか
     private boolean draggingScrollbar;
-    // ドラッグ中に見せる一覧位置。同期が来るまでつまみを先行させる
+    // ドラッグ中に見せる一覧位置
     private int previewPage = -1;
-    // 直前に描いた同期ページ。サーバー反映を見て先行表示をやめる
-    private int lastSyncedPage = -1;
     // ボタン表示用の現在ソートと表示切替
     private SortMode sortMode = SortMode.NAME_ASC;
     private ViewFilter viewFilter = ViewFilter.ALL;
@@ -86,7 +90,13 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         String previousSearch = this.search == null ? "" : this.search.getValue();
         this.search = new EditBox(this.font, this.leftPos + 8, this.topPos + 20, 88, 14, Component.translatable("gui.unifiedstorage.search"));
         this.search.setHint(Component.translatable("gui.unifiedstorage.search"));
-        this.search.setResponder(value -> send(TerminalAction.SET_SEARCH, 0, 0, value, null));
+        this.search.setMaxLength(64);
+        this.search.setResponder(value -> {
+            // 検索語が変わったら先頭行へ戻し、画面側で絞り込む
+            this.itemPage = 0;
+            this.previewPage = -1;
+            send(TerminalAction.SET_SEARCH, 0, 0, value, null);
+        });
         this.addRenderableWidget(this.search);
         this.sortButton = this.addRenderableWidget(Button.builder(sortLabel(), b -> {
             this.sortMode = this.sortMode.next();
@@ -313,25 +323,22 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         int gridRight = gridLeft + ControllerGuiLayout.COLS * 18;
         int gridBottom = gridTop + ControllerGuiLayout.rows() * 18;
         graphics.enableScissor(gridLeft, gridTop, gridRight, gridBottom);
-        for (int i = 0; i < sync.entries().size(); i++) {
+        List<S2CTerminalSyncPayload.SyncedEntry> pageEntries = pageEntries(sync);
+        for (int i = 0; i < pageEntries.size(); i++) {
             int x = gridLeft + (i % ControllerGuiLayout.COLS) * 18;
             int y = gridTop + (i / ControllerGuiLayout.COLS) * 18;
-            S2CTerminalSyncPayload.SyncedEntry entry = sync.entries().get(i);
+            S2CTerminalSyncPayload.SyncedEntry entry = pageEntries.get(i);
             ItemStack stack = entry.key().toStack((int) Math.min(Integer.MAX_VALUE, entry.count()));
             graphics.renderItem(stack, x, y);
             graphics.renderItemDecorations(this.font, stack, x, y, "");
             drawSmallCount(graphics, x, y, entry.count());
         }
         graphics.disableScissor();
-        // 掴んでいる間と、サーバー反映前は先行位置を使う
-        if (!this.draggingScrollbar && this.previewPage >= 0
-                && (sync.page() == this.previewPage || sync.page() != this.lastSyncedPage)) {
-            // 一致したか、別ページが届いたら先行表示をやめる
-            this.previewPage = -1;
-        }
-        this.lastSyncedPage = sync.page();
-        int page = this.previewPage >= 0 ? this.previewPage : sync.page();
-        drawScrollbar(graphics, page, sync.pageCount(), ControllerGuiLayout.rows());
+        int pageCount = itemPageCount(sync);
+        this.itemPage = Mth.clamp(this.itemPage, 0, Math.max(0, pageCount - ControllerGuiLayout.rows()));
+        // 掴んでいる間は先行位置を使う
+        int page = this.previewPage >= 0 ? this.previewPage : this.itemPage;
+        drawScrollbar(graphics, page, pageCount, ControllerGuiLayout.rows());
     }
 
     /**
@@ -356,11 +363,12 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         }
         int gridTop = this.topPos + ControllerGuiLayout.ITEM_Y;
         int gridBottom = gridTop + ControllerGuiLayout.rows() * 18;
-        for (int i = 0; i < sync.entries().size(); i++) {
+        List<S2CTerminalSyncPayload.SyncedEntry> pageEntries = pageEntries(sync);
+        for (int i = 0; i < pageEntries.size(); i++) {
             int x = this.leftPos + ControllerGuiLayout.ITEM_X + (i % ControllerGuiLayout.COLS) * 18;
             int y = gridTop + (i / ControllerGuiLayout.COLS) * 18;
             if (mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16 && mouseY >= gridTop && mouseY < gridBottom) {
-                S2CTerminalSyncPayload.SyncedEntry entry = sync.entries().get(i);
+                S2CTerminalSyncPayload.SyncedEntry entry = pageEntries.get(i);
                 return entry.key().toStack((int) Math.min(Integer.MAX_VALUE, entry.count()));
             }
         }
@@ -515,11 +523,12 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         if (ClientTerminalState.tab() == 0 && sync != null) {
             int gridTop = this.topPos + ControllerGuiLayout.ITEM_Y;
             int gridBottom = gridTop + ControllerGuiLayout.rows() * 18;
-            for (int i = 0; i < sync.entries().size(); i++) {
+            List<S2CTerminalSyncPayload.SyncedEntry> pageEntries = pageEntries(sync);
+            for (int i = 0; i < pageEntries.size(); i++) {
                 int x = this.leftPos + ControllerGuiLayout.ITEM_X + (i % ControllerGuiLayout.COLS) * 18;
                 int y = gridTop + (i / ControllerGuiLayout.COLS) * 18;
                 if (mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16 && mouseY >= gridTop && mouseY < gridBottom) {
-                    ItemStackKey key = sync.entries().get(i).key();
+                    ItemStackKey key = pageEntries.get(i).key();
                     boolean shift = hasShiftDown();
                     if (button == 1) {
                         send(TerminalAction.EXTRACT_ONE, i, 0, "", key);
@@ -632,13 +641,11 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         // バー上の相対位置を 0〜1 に収める
         double ratio = Mth.clamp((mouseY - y) / Math.max(1, height), 0.0D, 1.0D);
         if (ClientTerminalState.tab() == 0) {
-            int maxScroll = Math.max(0, sync.pageCount() - ControllerGuiLayout.rows());
+            int maxScroll = Math.max(0, itemPageCount(sync) - ControllerGuiLayout.rows());
             int next = (int) Math.round(ratio * maxScroll);
-            // 同期待ちでもつまみ位置を先に動かす
+            // 検索後の一覧は画面側でページを動かす
             this.previewPage = next;
-            if (next != sync.page()) {
-                send(TerminalAction.SET_PAGE, 0, next, "", null);
-            }
+            this.itemPage = next;
             return;
         }
         if (ClientTerminalState.tab() == 1) {
@@ -659,6 +666,35 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         }
         // 一覧タブは表示段数 * 18px
         return ControllerGuiLayout.rows() * 18;
+    }
+
+    private List<S2CTerminalSyncPayload.SyncedEntry> filteredEntries(S2CTerminalSyncPayload sync) {
+        List<S2CTerminalSyncPayload.SyncedEntry> matched = new ArrayList<>();
+        String query = this.search == null ? "" : this.search.getValue();
+        for (S2CTerminalSyncPayload.SyncedEntry entry : sync.entries()) {
+            // 表示名、日本語名、アイテム ID のいずれかで当たれば残す
+            if (ItemSearch.matches(entry.key().prototype(), query)) {
+                matched.add(entry);
+            }
+        }
+        return matched;
+    }
+
+    private List<S2CTerminalSyncPayload.SyncedEntry> pageEntries(S2CTerminalSyncPayload sync) {
+        List<S2CTerminalSyncPayload.SyncedEntry> matched = filteredEntries(sync);
+        int cols = ControllerGuiLayout.COLS;
+        int from = this.itemPage * cols;
+        int to = Math.min(matched.size(), from + cols * ControllerGuiLayout.rows());
+        if (from >= matched.size()) {
+            return List.of();
+        }
+        return matched.subList(from, to);
+    }
+
+    private int itemPageCount(S2CTerminalSyncPayload sync) {
+        int size = filteredEntries(sync).size();
+        // 空でも 1 行分のページ数として扱う
+        return Math.max(1, (size + ControllerGuiLayout.COLS - 1) / ControllerGuiLayout.COLS);
     }
 
     private boolean typing() {
@@ -682,11 +718,10 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         }
         int step = scrollY > 0.0 ? -1 : 1;
         if (ClientTerminalState.tab() == 0) {
-            int maxScroll = Math.max(0, sync.pageCount() - ControllerGuiLayout.rows());
-            int next = Mth.clamp(sync.page() + step, 0, maxScroll);
-            if (next != sync.page()) {
-                send(TerminalAction.SET_PAGE, 0, next, "", null);
-            }
+            int maxScroll = Math.max(0, itemPageCount(sync) - ControllerGuiLayout.rows());
+            int next = Mth.clamp(this.itemPage + step, 0, maxScroll);
+            this.itemPage = next;
+            this.previewPage = -1;
             return true;
         }
         if (ClientTerminalState.tab() == 1) {

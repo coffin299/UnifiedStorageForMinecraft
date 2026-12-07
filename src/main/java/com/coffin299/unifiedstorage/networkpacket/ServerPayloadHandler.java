@@ -35,7 +35,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -406,30 +405,21 @@ public final class ServerPayloadHandler {
     public static void sync(ServerPlayer player, StorageNetwork network, ViewState view) {
         VirtualInventoryCache.Snapshot snapshot = NetworkRuntime.cache().getOrRebuild(player.server, network.id(), false);
         List<VirtualInventoryEntry> filtered = new ArrayList<>();
-        String search = view.search == null ? "" : view.search.toLowerCase(Locale.ROOT);
         for (VirtualInventoryEntry entry : snapshot.entries) {
             ItemStack stack = entry.key().prototype();
             if (!view.filter.matches(stack, view.modFilter, view.tagFilter)) {
                 continue;
             }
-            if (!search.isBlank() && !matchesSearch(stack, search)) {
-                continue;
-            }
+            // 日本語名はクライアント言語でしか確定しないので、検索は画面側で行う
             filtered.add(entry);
         }
         filtered.sort(comparator(view.sort));
         int cols = 9;
-        int visibleRows = view.rows;
-        int pageSize = cols * visibleRows;
         int totalRows = Math.max(1, (filtered.size() + cols - 1) / cols);
-        int maxScroll = Math.max(0, totalRows - visibleRows);
-        view.page = Math.min(view.page, maxScroll);
-        int from = view.page * cols;
-        int to = Math.min(filtered.size(), from + pageSize);
         int pageCount = totalRows;
         List<S2CTerminalSyncPayload.SyncedEntry> pageEntries = new ArrayList<>();
-        for (int i = from; i < to; i++) {
-            VirtualInventoryEntry entry = filtered.get(i);
+        // 検索用に、表示フィルター後の全件をクライアントへ渡す
+        for (VirtualInventoryEntry entry : filtered) {
             pageEntries.add(new S2CTerminalSyncPayload.SyncedEntry(entry.key(), entry.count()));
         }
         List<S2CTerminalSyncPayload.SyncedStorage> storages = new ArrayList<>();
@@ -464,7 +454,7 @@ public final class ServerPayloadHandler {
                 network.name(),
                 network.publiclyAccessible(),
                 ownerName,
-                view.page,
+                0,
                 pageCount,
                 snapshot.stats.registeredStorages,
                 snapshot.stats.itemTypes,
@@ -477,13 +467,6 @@ public final class ServerPayloadHandler {
                 network.color()
         );
         PacketDistributor.sendToPlayer(player, payload);
-    }
-
-    private static boolean matchesSearch(ItemStack stack, String search) {
-        String name = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
-        String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().toLowerCase(Locale.ROOT);
-        String mod = BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace().toLowerCase(Locale.ROOT);
-        return name.contains(search) || id.contains(search) || mod.contains(search);
     }
 
     private static Comparator<VirtualInventoryEntry> comparator(SortMode sort) {
