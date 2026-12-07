@@ -15,6 +15,7 @@ import java.util.UUID;
 public record S2CPlaybackStartPayload(
         UUID sessionId,
         BlockPos jukeboxPos,
+        int entityId,
         UUID trackId,
         int sampleRate,
         int channels,
@@ -28,6 +29,8 @@ public record S2CPlaybackStartPayload(
             (buf, payload) -> {
                 buf.writeUUID(payload.sessionId);
                 buf.writeBlockPos(payload.jukeboxPos);
+                // -1 はブロック設置。それ以外は追従するエンティティ
+                buf.writeVarInt(payload.entityId);
                 buf.writeUUID(payload.trackId);
                 buf.writeVarInt(payload.sampleRate);
                 buf.writeVarInt(payload.channels);
@@ -37,6 +40,7 @@ public record S2CPlaybackStartPayload(
             buf -> new S2CPlaybackStartPayload(
                     buf.readUUID(),
                     buf.readBlockPos(),
+                    buf.readVarInt(),
                     buf.readUUID(),
                     buf.readVarInt(),
                     buf.readVarInt(),

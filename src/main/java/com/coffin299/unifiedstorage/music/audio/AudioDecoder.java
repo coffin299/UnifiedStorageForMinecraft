@@ -123,7 +123,8 @@ public final class AudioDecoder {
                         float[][] pcmChannels = samples[0];
                         for (int i = 0; i < frames; i++) {
                             for (int ch = 0; ch < channels; ch++) {
-                                int value = Math.round(pcmChannels[ch][i] * 32767.0F);
+                                // JOrbis は pcmIndex[ch] から有効サンプルが始まる
+                                int value = Math.round(pcmChannels[ch][pcmIndex[ch] + i] * 32767.0F);
                                 value = Math.max(-32768, Math.min(32767, value));
                                 pcm.write(value & 0xFF);
                                 pcm.write((value >> 8) & 0xFF);

@@ -15,7 +15,7 @@ import java.util.UUID;
 public final class PlaybackSession {
     public final UUID sessionId;
     public final ResourceKey<Level> dimension;
-    public final BlockPos jukeboxPos;
+    public BlockPos jukeboxPos;
     public final UUID trackId;
     public final DecodedAudio audio;
     public final Set<UUID> listeners = new HashSet<>();
@@ -26,14 +26,35 @@ public final class PlaybackSession {
     public boolean playing = true;
     public boolean paused;
     public long startedAtMs;
+    // Sophisticated Backpacks 連携。未使用時は null
+    public final UUID storageUuid;
+    // -1 はブロック設置。それ以外は追従エンティティ
+    public int entityId;
+    public final Runnable finishedCallback;
 
     public PlaybackSession(UUID sessionId, ResourceKey<Level> dimension, BlockPos jukeboxPos, UUID trackId, DecodedAudio audio) {
+        this(sessionId, dimension, jukeboxPos, trackId, audio, null, -1, null);
+    }
+
+    public PlaybackSession(
+            UUID sessionId,
+            ResourceKey<Level> dimension,
+            BlockPos jukeboxPos,
+            UUID trackId,
+            DecodedAudio audio,
+            UUID storageUuid,
+            int entityId,
+            Runnable finishedCallback
+    ) {
         this.sessionId = sessionId;
         this.dimension = dimension;
         this.jukeboxPos = jukeboxPos;
         this.trackId = trackId;
         this.audio = audio;
         this.startedAtMs = System.currentTimeMillis();
+        this.storageUuid = storageUuid;
+        this.entityId = entityId;
+        this.finishedCallback = finishedCallback;
     }
 
     public int totalSamples() {

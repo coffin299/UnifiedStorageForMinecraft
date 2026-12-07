@@ -51,7 +51,7 @@ gradlew.bat runGameTestServer
 5. 選択後、別の Controller を右クリックすると同一ディメンション内でネットワークを接続する。Shift + 右クリックで切断する
 6. Controller を右クリックすると統合 GUI が開く。ホッパーは Controller へ搬入できる
 
-Unified Chest Music を右クリックすると音楽 GUI が開く。PC 内の MP3 / OGG / OPUS をアップロードするとサーバー共有ライブラリへ登録され、Network Music Disc を生成できる。ライブラリで音源を選ぶと、曲名・アーティスト名・表示用ファイル名を編集して保存できる。音源の削除は OP（権限レベル 2）だけができる。レコードはバニラのジュークボックスへ入れると再生する。再生処理はサーバー側で行い、PCM を近くのプレイヤーへ中継する。到達距離と減衰はバニラレコードと同じ（最大 64 ブロック、線形減衰）。専用サーバーではクライアントだけでなくサーバーの `mods` も更新する。
+Unified Chest Music を右クリックすると音楽 GUI が開く。PC 内の MP3 / OGG / OPUS をアップロードするとサーバー共有ライブラリへ登録され、Network Music Disc を生成できる。ライブラリで音源を選ぶと、曲名・アーティスト名・表示用ファイル名を編集して保存できる。音源の削除は OP（権限レベル 2）だけができる。生成した Network Music Disc の表示名は曲名になる。レコードはバニラのジュークボックスへ入れると再生する。Sophisticated Backpacks のジュークボックスアップグレードでも同じディスクを再生できる。再生処理はサーバー側で行い、PCM を近くのプレイヤーへ中継する。到達距離と減衰はバニラレコードと同じ（最大 64 ブロック、線形減衰）。専用サーバーではクライアントだけでなくサーバーの `mods` も更新する。
 
 音源は `config/unifiedstorage/music/` に保存する。FFmpeg が PATH にあれば再生用 OGG へ変換する。無い場合は Java デコードで再生し、GUI とログにその旨を出す。OGG 用 JOrbis はパッケージを付け替えて Mod jar に同梱する。専用サーバーでも同じ jar でデコードできる。MP3 / OPUS 用ライブラリも Mod jar に同梱する。
 
@@ -112,7 +112,7 @@ Controller GUI 操作:
 - ネットワーク名の変更（重複不可）と識別色の変更（見本または `#RRGGBB`）
 - 登録チェストへの薄い乗算オーバーレイ
 - Linker 所持中の照準で所属ネットワーク名を表示（未所属は NONE）
-- Unified Chest Music による音源アップロード、共有ライブラリ、Network Music Disc、バニラジュークボックス再生
+- Unified Chest Music による音源アップロード、共有ライブラリ、Network Music Disc、バニラジュークボックス再生、Sophisticated Backpacks ジュークボックス再生
 - 英語/日本語翻訳、Creative Tab
 
 ## Known limits
@@ -121,5 +121,6 @@ Controller GUI 操作:
 - 複数段階クラフトは `CraftingPlanner` で拡張可能な構造とし、実行の確実な対象は単一レシピ
 - GUI はコード描画の半透明パネルを使う
 - 音楽機能は共有ライブラリ方式。クライアントは外部音源を直接再生しない
+- Sophisticated Backpacks 連携は任意。未導入でもバニラジュークボックス再生は動く
 - FFmpeg は任意。未導入でも Java デコードで動作する
 - OGG 再生はパッケージ付け替え済み JOrbis を Mod jar に同梱する。専用サーバーでも単体でデコードできる

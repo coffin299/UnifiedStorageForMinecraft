@@ -32,7 +32,21 @@ public class NetworkMusicDiscItem extends Item {
         ItemStack stack = new ItemStack(com.coffin299.unifiedstorage.registry.ModItems.NETWORK_MUSIC_DISC.get());
         stack.set(ModDataComponents.NETWORK_MUSIC_DISC.get(), data);
         stack.set(DataComponents.JUKEBOX_PLAYABLE, new JukeboxPlayable(new EitherHolder<>(SONG_KEY), false));
+        if (data != null && data.isBound() && data.title() != null && !data.title().isBlank()) {
+            // 排出時の表示名を曲名にする
+            stack.set(DataComponents.ITEM_NAME, Component.literal(data.title()));
+        }
         return stack;
+    }
+
+    @Override
+    public Component getName(ItemStack stack) {
+        NetworkMusicDiscData data = stack.get(ModDataComponents.NETWORK_MUSIC_DISC.get());
+        if (data != null && data.isBound() && data.title() != null && !data.title().isBlank()) {
+            // 既存ディスクも曲名で表示する
+            return Component.literal(data.title());
+        }
+        return super.getName(stack);
     }
 
     @Override
@@ -42,7 +56,6 @@ public class NetworkMusicDiscItem extends Item {
             tooltip.add(Component.translatable("tooltip.unifiedstorage.disc.missing").withStyle(ChatFormatting.RED));
             return;
         }
-        tooltip.add(Component.translatable("tooltip.unifiedstorage.disc.title", data.title()).withStyle(ChatFormatting.AQUA));
         tooltip.add(Component.translatable("tooltip.unifiedstorage.disc.artist", data.artist()).withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("tooltip.unifiedstorage.disc.duration", formatDuration(data.durationSeconds())).withStyle(ChatFormatting.DARK_GRAY));
     }

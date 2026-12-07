@@ -1,6 +1,7 @@
 package com.coffin299.unifiedstorage;
 
 import com.coffin299.unifiedstorage.music.MusicConfig;
+import com.coffin299.unifiedstorage.music.compat.SophisticatedBackpackMusicCompat;
 import com.coffin299.unifiedstorage.networkpacket.ModPayloads;
 import com.coffin299.unifiedstorage.registry.ModBlockEntities;
 import com.coffin299.unifiedstorage.registry.ModBlocks;
@@ -47,5 +48,7 @@ public class UnifiedStorage {
         modEventBus.addListener(ModPayloads::register);
         // 音楽機能の SERVER 設定。ストレージ機能とは独立
         modContainer.registerConfig(ModConfig.Type.SERVER, MusicConfig.SPEC);
+        // Sophisticated Backpacks があるときだけディスク再生を接続する
+        modEventBus.addListener(SophisticatedBackpackMusicCompat::onCommonSetup);
     }
 }

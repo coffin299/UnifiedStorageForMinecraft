@@ -33,7 +33,7 @@ public final class ModPayloads {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("3");
+        PayloadRegistrar registrar = event.registrar("4");
         registrar.playToServer(C2STerminalPayload.TYPE, C2STerminalPayload.STREAM_CODEC, ServerPayloadHandler::handle);
         registrar.playToClient(S2CTerminalSyncPayload.TYPE, S2CTerminalSyncPayload.STREAM_CODEC, ClientPayloadHandler::handle);
         registrar.playToClient(S2CNetworkOverlayPayload.TYPE, S2CNetworkOverlayPayload.STREAM_CODEC, ClientPayloadHandler::handleOverlay);

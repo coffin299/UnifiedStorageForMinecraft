@@ -7,6 +7,7 @@ import com.coffin299.unifiedstorage.music.MusicLibrary;
 import com.coffin299.unifiedstorage.music.MusicTrack;
 import com.coffin299.unifiedstorage.music.audio.AudioDecoder;
 import com.coffin299.unifiedstorage.music.audio.DecodedAudio;
+import com.coffin299.unifiedstorage.music.compat.SophisticatedBackpackMusicCompat;
 import com.coffin299.unifiedstorage.music.packet.S2CAudioChunkPayload;
 import com.coffin299.unifiedstorage.music.packet.S2CListenerJoinPayload;
 import com.coffin299.unifiedstorage.music.packet.S2CListenerLeavePayload;
@@ -21,6 +22,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
@@ -50,6 +52,11 @@ public final class PlaybackManager {
     // デコード失敗した曲。ディスクを抜くまで再試行しない
     private static final Map<GlobalPos, UUID> FAILED = new ConcurrentHashMap<>();
     private static final ExecutorService DECODE_POOL = Executors.newFixedThreadPool(2);
+    // Sophisticated Backpacks のジュークボックス再生。キーはストレージ UUID
+    private static final Map<UUID, PlaybackSession> BACKPACK_SESSIONS = new ConcurrentHashMap<>();
+    private static final Set<UUID> BACKPACK_STARTING = ConcurrentHashMap.newKeySet();
+    // 連続再生で古いデコード結果が新しいセッションを上書きしないための世代番号
+    private static final Map<UUID, Integer> BACKPACK_GENERATION = new ConcurrentHashMap<>();
 
     private PlaybackManager() {
     }
@@ -163,14 +170,132 @@ public final class PlaybackManager {
                 sendAudio(level, session);
             }
         }
+        tickBackpacks(server);
     }
 
     public static void stopAll() {
         for (GlobalPos key : Set.copyOf(SESSIONS.keySet())) {
             stop(key);
         }
+        for (UUID storageUuid : Set.copyOf(BACKPACK_SESSIONS.keySet())) {
+            stopPortable(storageUuid);
+        }
+        BACKPACK_STARTING.clear();
         FINISHED.clear();
         FAILED.clear();
+    }
+
+    /**
+     * Sophisticated Backpacks のジュークボックス再生を開始する。
+     */
+    public static void startPortable(ServerLevel level, BlockPos pos, int entityId, UUID storageUuid, ItemStack stack, Runnable onFinished) {
+        if (!MusicConfig.enabled()) {
+            return;
+        }
+        stopPortable(storageUuid);
+        int generation = BACKPACK_GENERATION.merge(storageUuid, 1, Integer::sum);
+        if (!BACKPACK_STARTING.add(storageUuid)) {
+            return;
+        }
+        NetworkMusicDiscData data = stack.get(ModDataComponents.NETWORK_MUSIC_DISC.get());
+        if (data == null || !data.isBound()) {
+            BACKPACK_STARTING.remove(storageUuid);
+            notifyMissing(level, pos);
+            return;
+        }
+        Optional<MusicTrack> track = MusicLibrary.get().get(data.trackId());
+        if (track.isEmpty()) {
+            BACKPACK_STARTING.remove(storageUuid);
+            notifyMissing(level, pos);
+            return;
+        }
+        DECODE_POOL.execute(() -> {
+            try {
+                byte[] bytes = Files.readAllBytes(MusicLibrary.get().trackPath(track.get()));
+                DecodedAudio audio = AudioDecoder.decode(bytes);
+                level.getServer().execute(() -> {
+                    if (BACKPACK_GENERATION.getOrDefault(storageUuid, 0) != generation) {
+                        return;
+                    }
+                    BACKPACK_STARTING.remove(storageUuid);
+                    if (!SophisticatedBackpackMusicCompat.isStoragePlaying(level, storageUuid)) {
+                        return;
+                    }
+                    PlaybackSession session = new PlaybackSession(
+                            UUID.randomUUID(),
+                            level.dimension(),
+                            pos.immutable(),
+                            track.get().id(),
+                            audio,
+                            storageUuid,
+                            entityId,
+                            onFinished
+                    );
+                    BACKPACK_SESSIONS.put(storageUuid, session);
+                    UnifiedStorage.LOGGER.info(
+                            "Started portable network disc playback storage {} track {} ({} Hz, {} ch)",
+                            storageUuid,
+                            track.get().id(),
+                            audio.sampleRate(),
+                            audio.channels()
+                    );
+                    updateListeners(level, session);
+                });
+            } catch (Exception exception) {
+                BACKPACK_STARTING.remove(storageUuid);
+                UnifiedStorage.LOGGER.warn("Failed to decode portable track {}", track.get().id(), exception);
+                level.getServer().execute(() -> notifyMissing(level, pos));
+            }
+        });
+    }
+
+    public static void stopPortable(UUID storageUuid) {
+        BACKPACK_STARTING.remove(storageUuid);
+        PlaybackSession session = BACKPACK_SESSIONS.remove(storageUuid);
+        if (session == null) {
+            return;
+        }
+        MinecraftServer server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server == null) {
+            return;
+        }
+        for (UUID listener : session.listeners) {
+            ServerPlayer player = server.getPlayerList().getPlayer(listener);
+            if (player != null) {
+                PacketDistributor.sendToPlayer(player, new S2CPlaybackStopPayload(session.sessionId));
+            }
+        }
+    }
+
+    private static void tickBackpacks(MinecraftServer server) {
+        for (UUID storageUuid : Set.copyOf(BACKPACK_SESSIONS.keySet())) {
+            PlaybackSession session = BACKPACK_SESSIONS.get(storageUuid);
+            if (session == null) {
+                continue;
+            }
+            ServerLevel level = server.getLevel(session.dimension);
+            if (level == null) {
+                stopPortable(storageUuid);
+                continue;
+            }
+            if (session.entityId >= 0) {
+                Entity entity = level.getEntity(session.entityId);
+                if (entity == null || !entity.isAlive()) {
+                    stopPortable(storageUuid);
+                    continue;
+                }
+                session.jukeboxPos = entity.blockPosition();
+            }
+            if (!SophisticatedBackpackMusicCompat.isStoragePlaying(level, storageUuid)) {
+                stopPortable(storageUuid);
+                continue;
+            }
+            tickSession(level, session);
+            if (BACKPACK_SESSIONS.containsKey(storageUuid)) {
+                updateListeners(level, session);
+                sendAudio(level, session);
+            }
+        }
     }
 
     private static void startAsync(ServerLevel level, GlobalPos key, ItemStack stack) {
@@ -233,6 +358,14 @@ public final class PlaybackManager {
         int advance = Math.max(1, session.audio.sampleRate() / 20) * session.audio.channels();
         session.sampleIndex = Math.min(session.totalSamples(), session.sampleIndex + advance);
         if (session.sampleIndex >= session.totalSamples()) {
+            if (session.storageUuid != null) {
+                Runnable callback = session.finishedCallback;
+                stopPortable(session.storageUuid);
+                if (callback != null) {
+                    callback.run();
+                }
+                return;
+            }
             GlobalPos key = GlobalPos.of(session.dimension, session.jukeboxPos);
             FINISHED.put(key, session.trackId);
             stop(key);
@@ -263,6 +396,7 @@ public final class PlaybackManager {
                     PacketDistributor.sendToPlayer(player, new S2CPlaybackStartPayload(
                             session.sessionId,
                             session.jukeboxPos,
+                            session.entityId,
                             session.trackId,
                             session.audio.sampleRate(),
                             session.audio.channels(),
