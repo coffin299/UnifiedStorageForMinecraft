@@ -43,24 +43,59 @@ public final class NetworkOverlayService {
     private static S2CNetworkOverlayPayload build(ServerPlayer player) {
         ResourceLocation dimension = player.serverLevel().dimension().location();
         Map<BlockPos, Integer> unique = new LinkedHashMap<>();
+        // 照準表示用。先に入れた所属を優先する
+        Map<BlockPos, S2CNetworkOverlayPayload.Membership> memberships = new LinkedHashMap<>();
         for (StorageNetwork network : NetworkSavedData.get(player.server).all()) {
             // 権限の無いネットワークは見せない
             if (!network.canAccess(player.getUUID())) {
                 continue;
             }
             int color = network.color();
+            String name = network.name();
+            if (network.dimension().equals(dimension)) {
+                // Controller 自身の所属も照準で出す
+                memberships.putIfAbsent(
+                        network.controllerPos().immutable(),
+                        new S2CNetworkOverlayPayload.Membership(network.controllerPos().immutable(), name, color)
+                );
+            }
             for (StorageRecord record : network.storages().values()) {
                 if (!record.dimension().equals(dimension)) {
                     continue;
                 }
                 addChestPositions(player.serverLevel(), record.pos(), color, unique);
+                addMembershipPositions(player.serverLevel(), record.pos(), name, color, memberships);
             }
         }
         List<S2CNetworkOverlayPayload.Entry> entries = new ArrayList<>();
         for (Map.Entry<BlockPos, Integer> entry : unique.entrySet()) {
             entries.add(new S2CNetworkOverlayPayload.Entry(entry.getKey(), entry.getValue()));
         }
-        return new S2CNetworkOverlayPayload(entries);
+        return new S2CNetworkOverlayPayload(entries, new ArrayList<>(memberships.values()));
+    }
+
+    /**
+     * 登録座標を所属一覧へ入れる。ダブルチェストは両側を同じネットワークにする。
+     */
+    private static void addMembershipPositions(
+            ServerLevel level,
+            BlockPos pos,
+            String name,
+            int color,
+            Map<BlockPos, S2CNetworkOverlayPayload.Membership> memberships
+    ) {
+        BlockPos stored = pos.immutable();
+        memberships.putIfAbsent(stored, new S2CNetworkOverlayPayload.Membership(stored, name, color));
+        if (!level.hasChunkAt(pos)) {
+            // 未ロードでも保存座標は所属判定に使う
+            return;
+        }
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof ChestBlock) || !DoubleChestNormalizer.isDoubleChest(level, pos)) {
+            return;
+        }
+        BlockPos other = pos.relative(ChestBlock.getConnectedDirection(state)).immutable();
+        memberships.putIfAbsent(other, new S2CNetworkOverlayPayload.Membership(other, name, color));
     }
 
     /**

@@ -50,6 +50,7 @@ public class StorageLinkerItem extends Item {
         tooltip.add(Component.translatable("tooltip.unifiedstorage.linker.use_unlink").withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("tooltip.unifiedstorage.linker.use_bridge").withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("tooltip.unifiedstorage.linker.use_dimension").withStyle(ChatFormatting.DARK_GRAY));
+        tooltip.add(Component.translatable("tooltip.unifiedstorage.linker.look").withStyle(ChatFormatting.DARK_GRAY));
     }
 
     @Override

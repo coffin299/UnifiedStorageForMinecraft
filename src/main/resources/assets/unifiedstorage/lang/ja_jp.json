@@ -13,6 +13,8 @@
   "tooltip.unifiedstorage.linker.use_unlink": "Shift + 右クリック: 登録を解除",
   "tooltip.unifiedstorage.linker.use_bridge": "選択後、別のコントローラーを右クリック: ネットワーク接続 / Shiftで切断",
   "tooltip.unifiedstorage.linker.use_dimension": "選択したネットワークと同じディメンションで使う",
+  "tooltip.unifiedstorage.linker.look": "ブロックを見ると所属ネットワークを表示（未所属は NONE）",
+  "hud.unifiedstorage.linker.network": "ネットワーク: %s",
   "gui.unifiedstorage.search": "検索",
   "gui.unifiedstorage.sort": "並替",
   "gui.unifiedstorage.filter": "絞込",

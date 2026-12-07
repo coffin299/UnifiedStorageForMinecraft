@@ -13,6 +13,8 @@
   "tooltip.unifiedstorage.linker.use_unlink": "Shift + Right-click: unlink",
   "tooltip.unifiedstorage.linker.use_bridge": "After selecting, right-click another Controller: connect / Shift to disconnect",
   "tooltip.unifiedstorage.linker.use_dimension": "Use in the same dimension as the selected network",
+  "tooltip.unifiedstorage.linker.look": "Look at a block to see its network (NONE if unlinked)",
+  "hud.unifiedstorage.linker.network": "Network: %s",
   "gui.unifiedstorage.search": "Search",
   "gui.unifiedstorage.sort": "Sort",
   "gui.unifiedstorage.filter": "Filter",

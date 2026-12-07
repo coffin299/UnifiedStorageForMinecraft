@@ -5,6 +5,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 /**
@@ -18,6 +19,12 @@ public final class ClientOverlayEvents {
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
         NetworkOverlayRenderer.render(event);
+    }
+
+    @SubscribeEvent
+    public static void onRenderGui(RenderGuiEvent.Post event) {
+        // Linker 照準中だけ所属 HUD を重ねる
+        LinkerLookHud.render(event.getGuiGraphics());
     }
 
     @SubscribeEvent

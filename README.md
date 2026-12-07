@@ -53,6 +53,8 @@ gradlew.bat runGameTestServer
 
 Storage Linker のアイテム詳細にも同じ操作手順を表示します。
 
+Linker を持ってブロックを見ると、所属ネットワーク名を表示します。未所属なら `NONE` です。
+
 Controller GUI 操作:
 
 - 左クリック: 1スタック抽出
@@ -88,6 +90,7 @@ Controller GUI 操作:
 - 3x3 クラフト、材料補充、パターン保存、単一レシピ自動クラフト
 - 権限、未ロード対応、ワールド永続化
 - ネットワーク識別色と登録チェストへの薄い加算オーバーレイ
+- Linker 所持中の照準で所属ネットワーク名を表示（未所属は NONE）
 - 英語/日本語翻訳、Creative Tab
 
 ## Known limits
