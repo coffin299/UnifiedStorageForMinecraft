@@ -74,6 +74,12 @@ public class StorageTerminalMenu extends AbstractContainerMenu {
         return this.pos;
     }
 
+    @Override
+    public net.minecraft.world.inventory.MenuType<?> getType() {
+        // EMI が登録済み MenuType と照合できるよう、明示して返す
+        return ModMenus.STORAGE_TERMINAL.get();
+    }
+
     public UUID networkId() {
         return this.networkId;
     }

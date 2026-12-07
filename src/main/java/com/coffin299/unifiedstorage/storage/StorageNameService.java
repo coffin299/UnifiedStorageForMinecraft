@@ -4,13 +4,14 @@ import com.coffin299.unifiedstorage.data.NetworkSavedData;
 import com.coffin299.unifiedstorage.network.StorageNetwork;
 import com.coffin299.unifiedstorage.network.StorageRecord;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
@@ -18,6 +19,9 @@ import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 登録ストレージの表示名をネットワーク名へ合わせる。
@@ -164,15 +168,49 @@ public final class StorageNameService {
      * コンテナの表示名を付ける。空なら名前を外す。
      */
     public static void setDisplayName(BaseContainerBlockEntity container, @Nullable String name) {
-        DataComponentPatch.Builder patch = DataComponentPatch.builder();
+        // ワールド未設定なら名前も中身も触れない
+        if (container.getLevel() == null) {
+            return;
+        }
+        HolderLookup.Provider registries = container.getLevel().registryAccess();
+        // applyComponents は CONTAINER が空扱いになり中身が消えるので、NBT の名前だけ差し替える
+        List<ItemStack> kept = snapshot(container);
+        CompoundTag tag = container.saveWithFullMetadata(registries);
         if (name == null || name.isBlank()) {
             // 元の名前が無ければカスタム名を外す
-            patch.remove(DataComponents.CUSTOM_NAME);
+            tag.remove("CustomName");
         } else {
-            // ネットワーク名や復元名をカスタム名として付ける
-            patch.set(DataComponents.CUSTOM_NAME, Component.literal(name));
+            // ネットワーク名や復元名を CustomName として書く
+            tag.putString("CustomName", Component.Serializer.toJson(Component.literal(name), registries));
         }
-        container.applyComponents(container.components(), patch.build());
+        container.loadWithComponents(tag, registries);
+        // 読み直しで欠けた場合に備え、退避した中身を戻す
+        restoreSnapshot(container, kept);
+    }
+
+    private static List<ItemStack> snapshot(BaseContainerBlockEntity container) {
+        List<ItemStack> kept = new ArrayList<>();
+        // 名前変更前のスロット内容をコピーする
+        for (int i = 0; i < container.getContainerSize(); i++) {
+            kept.add(container.getItem(i).copy());
+        }
+        return kept;
+    }
+
+    private static void restoreSnapshot(BaseContainerBlockEntity container, List<ItemStack> kept) {
+        // スロット数が変わっていれば触らない
+        if (kept.size() != container.getContainerSize()) {
+            return;
+        }
+        for (int i = 0; i < kept.size(); i++) {
+            ItemStack current = container.getItem(i);
+            ItemStack expected = kept.get(i);
+            // 同じ内容なら書き戻さない
+            if (ItemStack.matches(current, expected)) {
+                continue;
+            }
+            container.setItem(i, expected.copy());
+        }
     }
 
     @Nullable

@@ -219,6 +219,8 @@ public final class UnifiedStorageGameTests {
         ChestBlockEntity chest = (ChestBlockEntity) helper.getBlockEntity(chestPos);
         // 登録前の名前を残してから、ネットワーク名へ付け替える
         StorageNameService.setDisplayName(chest, "Old Chest");
+        // 名前変更で中身が消えないことを見る
+        chest.setItem(0, new ItemStack(Items.DIAMOND, 12));
         StorageNetwork network = NetworkLookup.findByController(
                 level.getServer(),
                 level.dimension().location(),
@@ -230,6 +232,7 @@ public final class UnifiedStorageGameTests {
         StorageNameService.apply(level, network, record);
         helper.assertTrue(chest.getCustomName() != null, "name missing");
         helper.assertTrue("Warehouse".equals(chest.getCustomName().getString()), "network name not applied");
+        helper.assertTrue(chest.getItem(0).is(Items.DIAMOND) && chest.getItem(0).getCount() == 12, "contents lost on rename");
         network.setName("Depot");
         StorageNameService.applyNetwork(level.getServer(), network);
         helper.assertTrue("Depot".equals(chest.getCustomName().getString()), "rename not applied");
