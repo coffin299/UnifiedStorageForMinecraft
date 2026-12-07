@@ -17,6 +17,11 @@ public final class StorageRecord {
     private Direction side;
     private int priority;
     private final StorageFilter filter;
+    // 登録前のカスタム名。無ければ null
+    @Nullable
+    private String originalCustomName;
+    // ネットワーク名を付けたかどうか
+    private boolean namedByNetwork;
 
     public StorageRecord(ResourceLocation dimension, BlockPos pos, @Nullable Direction side, int priority, StorageFilter filter) {
         this.dimension = dimension;
@@ -55,6 +60,23 @@ public final class StorageRecord {
         return this.filter;
     }
 
+    @Nullable
+    public String originalCustomName() {
+        return this.originalCustomName;
+    }
+
+    public void setOriginalCustomName(@Nullable String originalCustomName) {
+        this.originalCustomName = originalCustomName;
+    }
+
+    public boolean namedByNetwork() {
+        return this.namedByNetwork;
+    }
+
+    public void setNamedByNetwork(boolean namedByNetwork) {
+        this.namedByNetwork = namedByNetwork;
+    }
+
     public String identityKey() {
         return this.dimension + "@" + this.pos.getX() + "," + this.pos.getY() + "," + this.pos.getZ();
     }
@@ -70,6 +92,11 @@ public final class StorageRecord {
         }
         tag.putInt("priority", this.priority);
         tag.put("filter", this.filter.save());
+        // 元の名前と、ネットワーク名を付けたかを残す
+        if (this.originalCustomName != null) {
+            tag.putString("originalCustomName", this.originalCustomName);
+        }
+        tag.putBoolean("namedByNetwork", this.namedByNetwork);
         return tag;
     }
 
@@ -79,6 +106,12 @@ public final class StorageRecord {
         Direction side = tag.contains("side") ? Direction.byName(tag.getString("side")) : null;
         int priority = tag.getInt("priority");
         StorageFilter filter = tag.contains("filter") ? StorageFilter.load(tag.getCompound("filter")) : new StorageFilter();
-        return new StorageRecord(dimension, pos, side, priority, filter);
+        StorageRecord record = new StorageRecord(dimension, pos, side, priority, filter);
+        // 旧セーブには名前情報が無いので、未適用として読む
+        if (tag.contains("originalCustomName")) {
+            record.originalCustomName = tag.getString("originalCustomName");
+        }
+        record.namedByNetwork = tag.getBoolean("namedByNetwork");
+        return record;
     }
 }

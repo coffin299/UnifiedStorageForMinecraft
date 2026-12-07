@@ -12,6 +12,7 @@ import com.coffin299.unifiedstorage.network.StorageRecord;
 import com.coffin299.unifiedstorage.registry.ModDataComponents;
 import com.coffin299.unifiedstorage.storage.DoubleChestNormalizer;
 import com.coffin299.unifiedstorage.storage.StorageAdapterFactory;
+import com.coffin299.unifiedstorage.storage.StorageNameService;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -175,6 +176,11 @@ public class StorageLinkerItem extends Item {
         BlockPos canonical = DoubleChestNormalizer.canonicalPos(level, pos);
         StorageRecord record = new StorageRecord(dimension, canonical, face, 0, new StorageFilter());
         if (unlink) {
+            // 外す前に、登録時の名前へ戻す
+            StorageRecord existing = network.storages().get(record.identityKey());
+            if (existing != null) {
+                StorageNameService.restore(level.getServer(), network, existing);
+            }
             network.storages().remove(record.identityKey());
             NetworkSavedData.get(level.getServer()).markDirty();
             NetworkRuntime.cache().markDirty(network.id());
@@ -190,6 +196,8 @@ public class StorageLinkerItem extends Item {
             return InteractionResult.FAIL;
         }
         network.storages().put(record.identityKey(), record);
+        // 名前を持てるストレージはネットワーク名にする
+        StorageNameService.apply(level, network, record);
         NetworkSavedData.get(level.getServer()).markDirty();
         NetworkRuntime.cache().markDirty(network.id());
         NetworkOverlayService.syncDimension(level);

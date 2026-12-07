@@ -14,6 +14,7 @@ import com.coffin299.unifiedstorage.storage.DoubleChestNormalizer;
 import com.coffin299.unifiedstorage.storage.ItemStackKey;
 import com.coffin299.unifiedstorage.storage.StorageAdapter;
 import com.coffin299.unifiedstorage.storage.StorageAdapterFactory;
+import com.coffin299.unifiedstorage.storage.StorageNameService;
 import com.coffin299.unifiedstorage.storage.StorageStatus;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -205,6 +206,36 @@ public final class UnifiedStorageGameTests {
         helper.assertTrue(loaded.get(network.id()).color() == network.color(), "color lost");
         helper.assertTrue(network.color() != 0, "color missing");
         data.remove(network.id());
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void linkedChestUsesNetworkName(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos controller = new BlockPos(1, 1, 1);
+        BlockPos chestPos = new BlockPos(2, 1, 1);
+        helper.setBlock(controller, ModBlocks.STORAGE_CONTROLLER.get());
+        helper.setBlock(chestPos, Blocks.CHEST);
+        ChestBlockEntity chest = (ChestBlockEntity) helper.getBlockEntity(chestPos);
+        // 登録前の名前を残してから、ネットワーク名へ付け替える
+        StorageNameService.setDisplayName(chest, "Old Chest");
+        StorageNetwork network = NetworkLookup.findByController(
+                level.getServer(),
+                level.dimension().location(),
+                helper.absolutePos(controller)
+        );
+        network.setName("Warehouse");
+        StorageRecord record = record(level, helper.absolutePos(chestPos));
+        network.storages().put(record.identityKey(), record);
+        StorageNameService.apply(level, network, record);
+        helper.assertTrue(chest.getCustomName() != null, "name missing");
+        helper.assertTrue("Warehouse".equals(chest.getCustomName().getString()), "network name not applied");
+        network.setName("Depot");
+        StorageNameService.applyNetwork(level.getServer(), network);
+        helper.assertTrue("Depot".equals(chest.getCustomName().getString()), "rename not applied");
+        StorageNameService.restore(level.getServer(), network, record);
+        helper.assertTrue(chest.getCustomName() != null, "original name missing");
+        helper.assertTrue("Old Chest".equals(chest.getCustomName().getString()), "original name not restored");
         helper.succeed();
     }
 

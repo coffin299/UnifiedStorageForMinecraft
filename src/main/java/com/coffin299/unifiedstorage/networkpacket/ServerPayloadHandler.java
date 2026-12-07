@@ -17,6 +17,7 @@ import com.coffin299.unifiedstorage.network.StorageRecord;
 import com.coffin299.unifiedstorage.storage.ItemStackKey;
 import com.coffin299.unifiedstorage.storage.StorageAdapter;
 import com.coffin299.unifiedstorage.storage.StorageAdapterFactory;
+import com.coffin299.unifiedstorage.storage.StorageNameService;
 import com.coffin299.unifiedstorage.storage.StorageStatus;
 import com.coffin299.unifiedstorage.storage.VirtualInventoryCache;
 import com.coffin299.unifiedstorage.storage.VirtualInventoryEntry;
@@ -153,6 +154,8 @@ public final class ServerPayloadHandler {
         }
         network.setName(name);
         NetworkSavedData.get(player.server).markDirty();
+        // 登録済みストレージの表示名も新しいネットワーク名へ揃える
+        StorageNameService.applyNetwork(player.server, network);
         NetworkOverlayService.syncAll(player.server);
         player.displayClientMessage(Component.translatable("message.unifiedstorage.rename.ok", name), true);
     }
@@ -273,7 +276,12 @@ public final class ServerPayloadHandler {
         if (payload.text() == null || payload.text().isBlank()) {
             return;
         }
-        network.storages().remove(payload.text());
+        StorageRecord removed = network.storages().get(payload.text());
+        if (removed != null) {
+            // GUI 解除でも、付けたネットワーク名を元へ戻す
+            StorageNameService.restore(player.server, network, removed);
+            network.storages().remove(payload.text());
+        }
         NetworkRuntime.cache().markDirty(network.id());
         NetworkSavedData.get(player.server).markDirty();
         NetworkOverlayService.syncDimension(player.serverLevel());
