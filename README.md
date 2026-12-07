@@ -53,7 +53,7 @@ gradlew.bat runGameTestServer
 
 Unified Chest Music を右クリックすると音楽 GUI が開く。PC 内の MP3 / OGG / OPUS をアップロードするとサーバー共有ライブラリへ登録され、Network Music Disc を生成できる。ライブラリで音源を選ぶと、曲名・アーティスト名・表示用ファイル名を編集して保存できる。レコードはバニラのジュークボックスで再生し、到達距離と減衰はバニラレコードと同じ（最大 64 ブロック、線形減衰）。
 
-音源は `config/unifiedstorage/music/` に保存する。FFmpeg が PATH にあれば再生用 OGG へ変換する。無い場合は Java デコードで再生し、GUI とログにその旨を出す。
+音源は `config/unifiedstorage/music/` に保存する。FFmpeg が PATH にあれば再生用 OGG へ変換する。無い場合は Java デコードで再生し、GUI とログにその旨を出す。OGG のデコードは Minecraft 同梱の JOrbis を使い、MP3 / OPUS 用ライブラリだけ Mod jar に同梱する。
 
 サーバー設定 (`config` の SERVER):
 
@@ -122,3 +122,4 @@ Controller GUI 操作:
 - GUI はコード描画の半透明パネルを使う
 - 音楽機能は共有ライブラリ方式。クライアントは外部音源を直接再生しない
 - FFmpeg は任意。未導入でも Java デコードで動作する
+- OGG 再生は Minecraft 同梱 JOrbis に依存する。Mod jar へ JOrbis を二重同梱しない

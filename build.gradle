@@ -80,10 +80,11 @@ configurations {
 }
 
 dependencies {
-    // MP3 / OGG / OPUS を Java で検証・デコードする。実行 jar に同梱する
+    // MP3 / OPUS は Minecraft に無いので実行 jar へ同梱する
     jarJar(implementation("com.googlecode.soundlibs:jlayer:1.0.1.4"))
-    jarJar(implementation("org.jcraft:jorbis:0.0.17"))
     jarJar(implementation("io.github.jaredmdobson:concentus:1.0.2"))
+    // OGG は Minecraft 同梱の JOrbis を使う。jarJar すると自動モジュール名 jorbis が重複する
+    compileOnly("org.jcraft:jorbis:0.0.17")
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
