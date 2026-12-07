@@ -24,6 +24,11 @@ sourceSets.main.resources {
 repositories {
     // 音声デコーダ取得用
     mavenCentral()
+    // EMI API は Sleeping Town から compileOnly で取る
+    maven {
+        name = "Sleeping Town"
+        url = "https://repo.sleeping.town/"
+    }
 }
 
 base {
@@ -88,6 +93,8 @@ dependencies {
     jarJar(implementation("io.github.jaredmdobson:concentus:1.0.2"))
     // 専用サーバーには JOrbis が無い。パッケージを付け替えて同梱し、クライアントの jorbis モジュール重複を避ける
     jorbisShade("org.jcraft:jorbis:0.0.17")
+    // EMI 本体は実行時に任意。API だけでプラグインをコンパイルする
+    compileOnly "dev.emi:emi-neoforge:${emi_version}:api"
 }
 
 tasks.register("relocateJorbis", com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {

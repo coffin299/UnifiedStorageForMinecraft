@@ -7,6 +7,7 @@ Minecraft 1.21.1 / NeoForge 向けのストレージ統合 Mod です。チェ�
 - Minecraft 1.21.1
 - NeoForge 21.1.x
 - Java 21
+- EMI は任意。入っていれば Controller / Storage Terminal / Crafting Terminal を作業台として認識し、レシピの + で 3x3 へ材料を置ける
 
 ## Install
 
@@ -45,10 +46,10 @@ gradlew.bat runGameTestServer
 ## How to use
 
 1. Storage Controller を設置する
-2. Storage Linker で Controller を右クリックしてネットワークを選択する
+2. Storage Linker で Controller を右クリックしてネットワークを選択する。別の Controller を右クリックすると選択先を切り替える
 3. Linker を持ったままチェスト等を右クリックして登録する。このときチェスト GUI は開かない
 4. Shift + 右クリックで登録解除する
-5. 選択後、別の Controller を右クリックすると同一ディメンション内でネットワークを接続する。Shift + 右クリックで切断する
+5. 選択後、別の Controller を Shift + 右クリックすると同一ディメンション内でネットワークを接続する。もう一度 Shift + 右クリックすると切断する
 6. Controller を右クリックすると統合 GUI が開く。ホッパーは Controller へ搬入できる
 
 Unified Chest Music を右クリックすると音楽 GUI が開く。PC 内の MP3 / OGG / OPUS をアップロードするとサーバー共有ライブラリへ登録され、Network Music Disc を生成できる。ライブラリで音源を選ぶと、曲名・アーティスト名・表示用ファイル名を編集して保存できる。音源の削除は OP（権限レベル 2）だけができる。生成した Network Music Disc の表示名は曲名になる。レコードはバニラのジュークボックスへ入れると再生する。Sophisticated Backpacks のジュークボックスアップグレードでも同じディスクを再生できる。再生処理はサーバー側で行い、PCM を近くのプレイヤーへ中継する。到達距離と減衰はバニラレコードと同じ（最大 64 ブロック、線形減衰）。バックパック再生でも同じ距離減衰を使う。専用サーバーではクライアントだけでなくサーバーの `mods` も更新する。
@@ -75,7 +76,7 @@ Controller GUI 操作:
 - 右クリック: 1個抽出
 - Shift + 左クリック: 1スタック（最大 64 個）まで抽出
 - 抽出したアイテムはホットバーではなくメインインベントリへ入る
-- 一覧の下に 3x3 作業台と結果枠がある
+- 一覧の下に 3x3 作業台と結果枠がある。EMI があるときは作業台として認識され、一覧タブのときに + で材料を置ける
 - 「今の作業台を保存」は作業台の下に置き、その下にプレイヤーインベントリの枠を表示する
 - GUI が画面より高いときは、インベントリ枠が画面内に残る位置へ寄せる
 - プレイヤーインベントリの Shift クリック: 収納。入りきらない分は手元に残る
@@ -98,6 +99,7 @@ Controller GUI 操作:
 - `automation`: Interface、ホッパー、レッドストーン
 - `crafting`: RecipeManager とパターン
 - `menu` / `client` / `networkpacket`: GUI と通信
+- `compat.emi`: EMI 任意連携。作業台登録とレシピ流し込み
 - `music`: Unified Chest Music。ストレージネットワークとは独立したサブシステム
 
 ## Implemented features

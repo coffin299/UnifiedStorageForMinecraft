@@ -94,7 +94,7 @@ public class StorageLinkerItem extends Item {
     }
 
     /**
-     * 未選択なら Controller を選び、選択済みなら別 Controller との接続を切り替える。
+     * 右クリックは Controller のネットワークへ切り替える。Shift + 別 Controller は接続を切り替える。
      */
     private InteractionResult handleController(
             Player player,
@@ -104,33 +104,47 @@ public class StorageLinkerItem extends Item {
             BlockPos pos,
             ResourceLocation dimension
     ) {
+        // クリックした Controller のネットワークを探す
         StorageNetwork target = NetworkLookup.findByController(level.getServer(), dimension, pos);
         if (target == null) {
+            // 未作成なら選択も接続もできない
             player.displayClientMessage(Component.translatable("message.unifiedstorage.linker.missing_network"), true);
             return InteractionResult.FAIL;
         }
         if (!target.canAccess(player.getUUID())) {
+            // 権限のないネットワークは操作しない
             player.displayClientMessage(Component.translatable("message.unifiedstorage.denied"), true);
             return InteractionResult.FAIL;
         }
-        if (!data.selected() || data.networkId().isEmpty() || data.networkId().get().equals(target.id())) {
+        // 未選択、同じ Controller、または Shift なしは選択を切り替える
+        if (!player.isShiftKeyDown()
+                || !data.selected()
+                || data.networkId().isEmpty()
+                || data.networkId().get().equals(target.id())) {
             return selectController(player, stack, target, dimension);
         }
+        // 接続元として、今選んでいるネットワークを取る
         StorageNetwork selected = NetworkLookup.get(level.getServer(), data.networkId().get());
         if (selected == null) {
+            // 消えた選択は対象 Controller の選択へ戻す
             return selectController(player, stack, target, dimension);
         }
         if (!selected.canAccess(player.getUUID())) {
+            // 選択中ネットワークの権限が無ければ接続しない
             player.displayClientMessage(Component.translatable("message.unifiedstorage.denied"), true);
             return InteractionResult.FAIL;
         }
-        if (player.isShiftKeyDown()) {
-            NetworkGraph.disconnect(NetworkSavedData.get(level.getServer()), selected.id(), target.id());
-            player.displayClientMessage(Component.translatable("message.unifiedstorage.linker.unlinked", "controller"), true);
+        NetworkSavedData saved = NetworkSavedData.get(level.getServer());
+        // 既に繋がっていれば Shift で切断する
+        if (selected.connections().contains(target.id()) || target.connections().contains(selected.id())) {
+            NetworkGraph.disconnect(saved, selected.id(), target.id());
+            player.displayClientMessage(Component.translatable("message.unifiedstorage.bridge.disconnected"), true);
             return InteractionResult.CONSUME;
         }
-        boolean connected = NetworkGraph.connect(NetworkSavedData.get(level.getServer()), selected.id(), target.id());
+        // 切断されていれば Shift で接続する
+        boolean connected = NetworkGraph.connect(saved, selected.id(), target.id());
         if (!connected) {
+            // 異ディメンションや循環などで接続できない
             player.displayClientMessage(Component.translatable("message.unifiedstorage.bridge.failed"), true);
             return InteractionResult.FAIL;
         }
