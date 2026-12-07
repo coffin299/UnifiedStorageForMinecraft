@@ -45,6 +45,8 @@ public final class PlaybackManager {
     private static final Map<GlobalPos, PlaybackSession> SESSIONS = new ConcurrentHashMap<>();
     private static final Set<GlobalPos> JUKEBOXES = ConcurrentHashMap.newKeySet();
     private static final Set<GlobalPos> STARTING = ConcurrentHashMap.newKeySet();
+    // 再生し終えたジュークボックス。ディスクが残っていても同じ曲を即再開しない
+    private static final Map<GlobalPos, UUID> FINISHED = new ConcurrentHashMap<>();
     private static final ExecutorService DECODE_POOL = Executors.newFixedThreadPool(2);
 
     private PlaybackManager() {
@@ -57,6 +59,7 @@ public final class PlaybackManager {
     public static void untrackJukebox(ServerLevel level, BlockPos pos) {
         GlobalPos key = GlobalPos.of(level.dimension(), pos.immutable());
         JUKEBOXES.remove(key);
+        FINISHED.remove(key);
         stop(key);
     }
 
@@ -74,6 +77,7 @@ public final class PlaybackManager {
             GlobalPos pos = iterator.next();
             if (pos.dimension().equals(level.dimension()) && chunkPos.equals(new net.minecraft.world.level.ChunkPos(pos.pos()))) {
                 iterator.remove();
+                FINISHED.remove(pos);
                 stop(pos);
             }
         }
@@ -98,13 +102,25 @@ public final class PlaybackManager {
             ItemStack stack = jukebox.getItem(0);
             PlaybackSession session = SESSIONS.get(key);
             if (isNetworkDisc(stack)) {
+                UUID trackId = trackIdOf(stack);
+                UUID finishedTrack = FINISHED.get(key);
+                if (finishedTrack != null && finishedTrack.equals(trackId)) {
+                    // 同じディスクが残っているだけなので再開しない
+                    continue;
+                }
+                if (finishedTrack != null) {
+                    FINISHED.remove(key);
+                }
                 if (session == null) {
                     startAsync(level, key, stack);
                 } else {
                     tickSession(level, session);
                 }
-            } else if (session != null) {
-                stop(key);
+            } else {
+                FINISHED.remove(key);
+                if (session != null) {
+                    stop(key);
+                }
             }
         }
         for (PlaybackSession session : SESSIONS.values()) {
@@ -120,6 +136,7 @@ public final class PlaybackManager {
         for (GlobalPos key : Set.copyOf(SESSIONS.keySet())) {
             stop(key);
         }
+        FINISHED.clear();
     }
 
     private static void startAsync(ServerLevel level, GlobalPos key, ItemStack stack) {
@@ -173,7 +190,9 @@ public final class PlaybackManager {
         int advance = Math.max(1, session.audio.sampleRate() / 20) * session.audio.channels();
         session.sampleIndex = Math.min(session.totalSamples(), session.sampleIndex + advance);
         if (session.sampleIndex >= session.totalSamples()) {
-            stop(GlobalPos.of(session.dimension, session.jukeboxPos));
+            GlobalPos key = GlobalPos.of(session.dimension, session.jukeboxPos);
+            FINISHED.put(key, session.trackId);
+            stop(key);
             BlockEntity entity = level.getBlockEntity(session.jukeboxPos);
             if (entity instanceof JukeboxBlockEntity jukebox) {
                 jukebox.setChanged();
@@ -229,8 +248,9 @@ public final class PlaybackManager {
             return;
         }
         int samplesPerTick = Math.max(1, session.audio.sampleRate() / 20) * session.audio.channels();
-        int from = Math.max(0, session.sampleIndex - samplesPerTick);
-        int to = Math.min(session.totalSamples(), session.sampleIndex + samplesPerTick * 4);
+        // 未送信分だけを送り、再生位置より約1秒先まで先読みする
+        int from = session.sentSampleIndex;
+        int to = Math.min(session.totalSamples(), Math.max(session.sampleIndex, 0) + samplesPerTick * 20);
         if (from >= to) {
             return;
         }
@@ -249,6 +269,7 @@ public final class PlaybackManager {
             }
             offset += len;
         }
+        session.sentSampleIndex = to;
     }
 
     private static void stop(GlobalPos key) {
@@ -271,6 +292,11 @@ public final class PlaybackManager {
 
     private static boolean isNetworkDisc(ItemStack stack) {
         return !stack.isEmpty() && stack.is(ModItems.NETWORK_MUSIC_DISC.get());
+    }
+
+    private static UUID trackIdOf(ItemStack stack) {
+        NetworkMusicDiscData data = stack.get(ModDataComponents.NETWORK_MUSIC_DISC.get());
+        return data == null ? null : data.trackId();
     }
 
     private static void notifyMissing(ServerLevel level, BlockPos pos) {

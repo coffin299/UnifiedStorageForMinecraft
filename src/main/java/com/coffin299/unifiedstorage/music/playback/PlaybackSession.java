@@ -20,6 +20,8 @@ public final class PlaybackSession {
     public final DecodedAudio audio;
     public final Set<UUID> listeners = new HashSet<>();
     public int sampleIndex;
+    // クライアントへ送り済みの interleaved sample 位置。重複送信を防ぐ
+    public int sentSampleIndex;
     public int sequence;
     public boolean playing = true;
     public boolean paused;

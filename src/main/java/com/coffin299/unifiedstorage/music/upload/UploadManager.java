@@ -244,12 +244,20 @@ public final class UploadManager {
         if (FfmpegSupport.available()) {
             var converted = MusicPaths.trackFile(id, "ogg");
             if (FfmpegSupport.convertToOgg(original, converted)) {
-                if (!converted.equals(original)) {
-                    Files.deleteIfExists(original);
+                try {
+                    // 変換後も Java でデコードできる場合だけ差し替える
+                    AudioDecoder.decode(Files.readAllBytes(converted));
+                    if (!converted.equals(original)) {
+                        Files.deleteIfExists(original);
+                    }
+                    stored = converted;
+                    storedName = converted.getFileName().toString();
+                    storedSize = Files.size(converted);
+                } catch (Exception ignored) {
+                    if (!converted.equals(original)) {
+                        Files.deleteIfExists(converted);
+                    }
                 }
-                stored = converted;
-                storedName = converted.getFileName().toString();
-                storedSize = Files.size(converted);
             }
         }
         MusicTrack track = new MusicTrack(

@@ -62,6 +62,11 @@ public final class ClientPlayback {
         if (session == null) {
             return;
         }
+        // 途中参加ではサーバー側 sequence が 0 以外から始まる
+        if (!session.started && session.pending.isEmpty()) {
+            session.nextSequence = payload.sequence();
+            session.started = true;
+        }
         session.pending.put(payload.sequence(), payload.pcm());
         while (session.pending.containsKey(session.nextSequence)) {
             session.stream.push(session.pending.remove(session.nextSequence));
@@ -86,6 +91,7 @@ public final class ClientPlayback {
         private final MusicSoundInstance instance;
         private final TreeMap<Integer, byte[]> pending = new TreeMap<>();
         private int nextSequence;
+        private boolean started;
 
         private Session(PcmAudioStream stream, MusicSoundInstance instance) {
             this.stream = stream;
