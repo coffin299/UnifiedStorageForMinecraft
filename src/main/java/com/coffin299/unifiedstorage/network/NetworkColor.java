@@ -31,6 +31,34 @@ public final class NetworkColor {
         return (rgb & 0xFF) / 255.0F;
     }
 
+    public static String formatHex(int color) {
+        // 表示用に # 付きの6桁へ揃える
+        return String.format("#%06X", color & 0xFFFFFF);
+    }
+
+    public static Integer parseHex(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String text = raw.trim();
+        if (text.startsWith("#")) {
+            // # はあってもなくても読む
+            text = text.substring(1);
+        }
+        if (text.length() == 3) {
+            // #RGB は各桁を重ねて6桁にする
+            text = "" + text.charAt(0) + text.charAt(0) + text.charAt(1) + text.charAt(1) + text.charAt(2) + text.charAt(2);
+        }
+        if (text.length() != 6) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(text, 16) & 0xFFFFFF;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
     private static int hsvToRgb(float hue, float saturation, float value) {
         float h = (hue - (float) Math.floor(hue)) * 6.0F;
         int sector = (int) h;

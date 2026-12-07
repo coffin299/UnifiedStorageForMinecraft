@@ -50,14 +50,14 @@ public class StorageTerminalMenu extends AbstractContainerMenu {
         this.access = playerInv.player.level().isClientSide
                 ? ContainerLevelAccess.NULL
                 : ContainerLevelAccess.create(playerInv.player.level(), pos);
-        this.addSlot(new NetworkResultSlot(playerInv.player, this.craftSlots, this.resultSlots, 0, ControllerGuiLayout.RESULT_X, ControllerGuiLayout.RESULT_Y));
+        this.addSlot(new NetworkResultSlot(playerInv.player, this.craftSlots, this.resultSlots, 0, ControllerGuiLayout.RESULT_X, ControllerGuiLayout.resultY()));
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 3; col++) {
                 this.addSlot(new CraftSlot(
                         this.craftSlots,
                         col + row * 3,
                         ControllerGuiLayout.CRAFT_X + col * 18,
-                        ControllerGuiLayout.CRAFT_Y + row * 18
+                        ControllerGuiLayout.craftY() + row * 18
                 ));
             }
         }
@@ -86,6 +86,52 @@ public class StorageTerminalMenu extends AbstractContainerMenu {
         return this.craftSlots;
     }
 
+    /**
+     * 段数変更後にクラフト枠とプレイヤー枠の位置を合わせる。
+     */
+    public void relayout() {
+        // 1.21 の Slot 座標は固定なので、位置を変えた枠を差し替える
+        replaceSlot(0, new NetworkResultSlot(this.player, this.craftSlots, this.resultSlots, 0, ControllerGuiLayout.RESULT_X, ControllerGuiLayout.resultY()));
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 3; col++) {
+                replaceSlot(
+                        1 + col + row * 3,
+                        new CraftSlot(
+                                this.craftSlots,
+                                col + row * 3,
+                                ControllerGuiLayout.CRAFT_X + col * 18,
+                                ControllerGuiLayout.craftY() + row * 18
+                        )
+                );
+            }
+        }
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 9; col++) {
+                replaceSlot(
+                        10 + col + row * 9,
+                        new Slot(
+                                this.slots.get(10 + col + row * 9).container,
+                                col + row * 9 + 9,
+                                ControllerGuiLayout.INV_X + col * 18,
+                                ControllerGuiLayout.invY() + row * 18
+                        )
+                );
+            }
+        }
+        for (int col = 0; col < 9; col++) {
+            replaceSlot(
+                    37 + col,
+                    new Slot(this.slots.get(37 + col).container, col, ControllerGuiLayout.INV_X + col * 18, ControllerGuiLayout.hotbarY())
+            );
+        }
+    }
+
+    private void replaceSlot(int menuIndex, Slot slot) {
+        // 表示番号を維持したまま枠だけ入れ替える
+        slot.index = menuIndex;
+        this.slots.set(menuIndex, slot);
+    }
+
     private void addPlayerInventory(Inventory playerInv) {
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
@@ -93,12 +139,12 @@ public class StorageTerminalMenu extends AbstractContainerMenu {
                         playerInv,
                         col + row * 9 + 9,
                         ControllerGuiLayout.INV_X + col * 18,
-                        ControllerGuiLayout.INV_Y + row * 18
+                        ControllerGuiLayout.invY() + row * 18
                 ));
             }
         }
         for (int col = 0; col < 9; col++) {
-            this.addSlot(new Slot(playerInv, col, ControllerGuiLayout.INV_X + col * 18, ControllerGuiLayout.HOTBAR_Y));
+            this.addSlot(new Slot(playerInv, col, ControllerGuiLayout.INV_X + col * 18, ControllerGuiLayout.hotbarY()));
         }
     }
 

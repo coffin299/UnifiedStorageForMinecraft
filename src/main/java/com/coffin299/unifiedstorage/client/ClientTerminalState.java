@@ -9,6 +9,8 @@ public final class ClientTerminalState {
     private static S2CTerminalSyncPayload last;
     // 0=一覧 1=倉庫 2=ネットワーク
     private static int tab;
+    // 一覧の段数。GUI を開き直しても維持する
+    private static int rows = 6;
 
     private ClientTerminalState() {
     }
@@ -27,5 +29,14 @@ public final class ClientTerminalState {
 
     public static void setTab(int value) {
         tab = value;
+    }
+
+    public static int rows() {
+        return rows;
+    }
+
+    public static void setRows(int value) {
+        rows = value;
+        ControllerGuiLayout.setRows(value);
     }
 }

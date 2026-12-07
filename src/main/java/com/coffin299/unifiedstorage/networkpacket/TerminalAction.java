@@ -25,5 +25,6 @@ public enum TerminalAction {
     SET_STORAGE_FILTER,
     SET_INTERFACE,
     REQUEST_SYNC,
-    SET_COLOR
+    SET_COLOR,
+    SET_ROWS
 }

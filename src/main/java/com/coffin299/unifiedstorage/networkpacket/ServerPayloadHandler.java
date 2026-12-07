@@ -7,6 +7,7 @@ import com.coffin299.unifiedstorage.data.NetworkSavedData;
 import com.coffin299.unifiedstorage.filter.StorageFilter;
 import com.coffin299.unifiedstorage.menu.CraftingTerminalMenu;
 import com.coffin299.unifiedstorage.menu.StorageTerminalMenu;
+import com.coffin299.unifiedstorage.network.NetworkColor;
 import com.coffin299.unifiedstorage.network.NetworkGraph;
 import com.coffin299.unifiedstorage.network.NetworkLookup;
 import com.coffin299.unifiedstorage.network.NetworkOverlayService;
@@ -131,6 +132,7 @@ public final class ServerPayloadHandler {
             case SET_STORAGE_FILTER -> setFilter(network, payload);
             case SET_INTERFACE -> setInterface(player, payload);
             case SET_COLOR -> setColor(player, network, payload);
+            case SET_ROWS -> view.rows = Math.max(2, Math.min(9, payload.intValue()));
         }
     }
 
@@ -172,7 +174,9 @@ public final class ServerPayloadHandler {
         if (!network.owner().equals(player.getUUID())) {
             return;
         }
-        network.setColor(payload.intValue());
+        Integer parsed = NetworkColor.parseHex(payload.text());
+        // HEX 文字列があればそれを優先し、なければ数値を使う
+        network.setColor(parsed != null ? parsed : payload.intValue());
         NetworkSavedData.get(player.server).markDirty();
         NetworkOverlayService.syncAll(player.server);
     }
@@ -409,7 +413,7 @@ public final class ServerPayloadHandler {
         }
         filtered.sort(comparator(view.sort));
         int cols = 9;
-        int visibleRows = 9;
+        int visibleRows = view.rows;
         int pageSize = cols * visibleRows;
         int totalRows = Math.max(1, (filtered.size() + cols - 1) / cols);
         int maxScroll = Math.max(0, totalRows - visibleRows);
@@ -488,6 +492,8 @@ public final class ServerPayloadHandler {
 
     public static final class ViewState {
         public int page;
+        // クライアントが表示している一覧の段数
+        public int rows = 6;
         public String search = "";
         public SortMode sort = SortMode.NAME_ASC;
         public ViewFilter filter = ViewFilter.ALL;

@@ -2,6 +2,7 @@ package com.coffin299.unifiedstorage.client;
 
 import com.coffin299.unifiedstorage.crafting.CraftingPattern;
 import com.coffin299.unifiedstorage.menu.StorageTerminalMenu;
+import com.coffin299.unifiedstorage.network.NetworkColor;
 import com.coffin299.unifiedstorage.networkpacket.C2STerminalPayload;
 import com.coffin299.unifiedstorage.networkpacket.S2CTerminalSyncPayload;
 import com.coffin299.unifiedstorage.networkpacket.SortMode;
@@ -26,11 +27,15 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
     private EditBox search;
     private EditBox nameBox;
     private Button renameButton;
+    private EditBox colorBox;
+    private Button applyColorButton;
     private Button sortButton;
     private Button filterButton;
     private Button savePatternButton;
     // 倉庫タブ用のローカルスクロール行
     private int storageScroll;
+    // 初回表示だけ一覧タブへ戻す
+    private boolean opened;
     // ボタン表示用の現在ソートと表示切替
     private SortMode sortMode = SortMode.NAME_ASC;
     private ViewFilter viewFilter = ViewFilter.ALL;
@@ -44,9 +49,10 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
     public StorageTerminalScreen(StorageTerminalMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
         this.imageWidth = ControllerGuiLayout.WIDTH;
-        this.imageHeight = ControllerGuiLayout.HEIGHT;
+        ControllerGuiLayout.setRows(ClientTerminalState.rows());
+        this.imageHeight = ControllerGuiLayout.height();
         this.inventoryLabelX = ControllerGuiLayout.INV_X;
-        this.inventoryLabelY = ControllerGuiLayout.INV_Y - 12;
+        this.inventoryLabelY = ControllerGuiLayout.invY() - 12;
         this.titleLabelX = 8;
         this.titleLabelY = 6;
     }
@@ -58,8 +64,21 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
 
     @Override
     protected void init() {
+        ControllerGuiLayout.setScreenHeight(this.height);
+        if (!this.opened) {
+            // 初回は一覧タブの高さで枠を合わせる
+            ClientTerminalState.setTab(0);
+        }
+        applyRowLimit();
+        // 段数とタブに合わせて高さを決めてから中央寄せする
+        this.imageHeight = ControllerGuiLayout.height();
         super.init();
-        this.search = new EditBox(this.font, this.leftPos + 8, this.topPos + 20, 70, 14, Component.translatable("gui.unifiedstorage.search"));
+        this.leftPos = (this.width - this.imageWidth) / 2;
+        this.topPos = this.imageHeight >= this.height ? 0 : Math.max(0, (this.height - this.imageHeight) / 2);
+        this.menu.relayout();
+        this.inventoryLabelY = ControllerGuiLayout.invY() - 12;
+        String previousSearch = this.search == null ? "" : this.search.getValue();
+        this.search = new EditBox(this.font, this.leftPos + 8, this.topPos + 20, 88, 14, Component.translatable("gui.unifiedstorage.search"));
         this.search.setHint(Component.translatable("gui.unifiedstorage.search"));
         this.search.setResponder(value -> send(TerminalAction.SET_SEARCH, 0, 0, value, null));
         this.addRenderableWidget(this.search);
@@ -67,31 +86,50 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
             this.sortMode = this.sortMode.next();
             b.setMessage(sortLabel());
             send(TerminalAction.SET_SORT, 0, this.sortMode.ordinal(), "", null);
-        }).bounds(this.leftPos + 80, this.topPos + 18, 54, 16).build());
+        }).bounds(this.leftPos + 100, this.topPos + 18, 54, 16).build());
         this.filterButton = this.addRenderableWidget(Button.builder(filterLabel(), b -> {
             this.viewFilter = this.viewFilter.next();
             b.setMessage(filterLabel());
             send(TerminalAction.SET_VIEW_FILTER, 0, this.viewFilter.ordinal(), "", null);
-        }).bounds(this.leftPos + 136, this.topPos + 18, 50, 16).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.tab.storage"), b -> ClientTerminalState.setTab(1))
+        }).bounds(this.leftPos + 158, this.topPos + 18, 54, 16).build());
+        this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.tab.storage"), b -> switchTab(1))
                 .bounds(this.leftPos + 8, this.topPos + 2, 44, 16).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.tab.network"), b -> ClientTerminalState.setTab(2))
-                .bounds(this.leftPos + 54, this.topPos + 2, 78, 16).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.tab.items"), b -> ClientTerminalState.setTab(0))
-                .bounds(this.leftPos + 134, this.topPos + 2, 52, 16).build());
+        this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.tab.network"), b -> switchTab(2))
+                .bounds(this.leftPos + 56, this.topPos + 2, 78, 16).build());
+        this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.tab.items"), b -> switchTab(0))
+                .bounds(this.leftPos + 160, this.topPos + 2, 52, 16).build());
         this.savePatternButton = this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.save_pattern"), b ->
                 send(TerminalAction.SAVE_PATTERN, 0, 0, "", null)
-        ).bounds(this.leftPos + ControllerGuiLayout.PATTERN_X, this.topPos + ControllerGuiLayout.PATTERN_BUTTON_Y, 82, 16).build());
-        this.nameBox = new EditBox(this.font, this.leftPos + 8, this.topPos + 42, 118, 14, Component.translatable("gui.unifiedstorage.name"));
+        ).bounds(this.leftPos + ControllerGuiLayout.PATTERN_X, this.topPos + ControllerGuiLayout.patternButtonY(), 94, 16).build());
+        this.nameBox = new EditBox(this.font, this.leftPos + 8, this.topPos + 42, 140, 14, Component.translatable("gui.unifiedstorage.name"));
         this.nameBox.setMaxLength(32);
         this.nameBox.setHint(Component.translatable("gui.unifiedstorage.name"));
         this.addRenderableWidget(this.nameBox);
         this.renameButton = this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.rename"), b ->
                 send(TerminalAction.RENAME, 0, 0, this.nameBox.getValue(), null)
-        ).bounds(this.leftPos + 128, this.topPos + 40, 58, 16).build());
-        // 開いた直後は一覧と作業台を出す
-        ClientTerminalState.setTab(0);
-        send(TerminalAction.REQUEST_SYNC, 0, 0, "", null);
+        ).bounds(this.leftPos + 152, this.topPos + 40, 60, 16).build());
+        this.colorBox = new EditBox(this.font, this.leftPos + 68, this.topPos + 170, 70, 14, Component.translatable("gui.unifiedstorage.color_hex"));
+        this.colorBox.setMaxLength(7);
+        this.colorBox.setHint(Component.literal("#RRGGBB"));
+        this.addRenderableWidget(this.colorBox);
+        this.applyColorButton = this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.color_apply"), b -> applyHexColor())
+                .bounds(this.leftPos + 142, this.topPos + 170, 70, 16).build());
+        if (!previousSearch.isEmpty()) {
+            // 段数変更で作り直しても検索語を残す
+            this.search.setValue(previousSearch);
+        }
+        if (ClientTerminalState.tab() == 0) {
+            // 一覧タブだけ段数を変えられる
+            this.addRenderableWidget(Button.builder(Component.literal("-"), b -> changeRows(-1))
+                    .bounds(this.leftPos + 184, this.topPos + ControllerGuiLayout.countsY() - 3, 14, 12).build());
+            this.addRenderableWidget(Button.builder(Component.literal("+"), b -> changeRows(1))
+                    .bounds(this.leftPos + 200, this.topPos + ControllerGuiLayout.countsY() - 3, 14, 12).build());
+        }
+        if (!this.opened) {
+            this.opened = true;
+            send(TerminalAction.REQUEST_SYNC, 0, 0, "", null);
+        }
+        send(TerminalAction.SET_ROWS, 0, ControllerGuiLayout.rows(), "", null);
     }
 
     @Override
@@ -110,16 +148,18 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         graphics.fill(left, top + this.imageHeight - 1, left + this.imageWidth, top + this.imageHeight, 0x88D0D8E0);
         graphics.fill(left, top, left + 1, top + this.imageHeight, 0x88D0D8E0);
         graphics.fill(left + this.imageWidth - 1, top, left + this.imageWidth, top + this.imageHeight, 0x88D0D8E0);
+        // タブ行の背景を付け、倉庫・ネットワーク・一覧を見つけやすくする
+        graphics.fill(left + 2, top + 1, left + this.imageWidth - 2, top + 18, 0x8810141C);
         if (ClientTerminalState.tab() == 0) {
-            drawSlotGrid(graphics, left + ControllerGuiLayout.ITEM_X, top + ControllerGuiLayout.ITEM_Y, ControllerGuiLayout.COLS, ControllerGuiLayout.ROWS);
+            drawSlotGrid(graphics, left + ControllerGuiLayout.ITEM_X, top + ControllerGuiLayout.ITEM_Y, ControllerGuiLayout.COLS, ControllerGuiLayout.rows());
             // 作業台の 3x3 と結果枠
-            drawSlotGrid(graphics, left + ControllerGuiLayout.CRAFT_X, top + ControllerGuiLayout.CRAFT_Y, 3, 3);
-            drawArrow(graphics, left + ControllerGuiLayout.CRAFT_X + 58, top + ControllerGuiLayout.RESULT_Y + 5);
-            drawSlot(graphics, left + ControllerGuiLayout.RESULT_X, top + ControllerGuiLayout.RESULT_Y);
+            drawSlotGrid(graphics, left + ControllerGuiLayout.CRAFT_X, top + ControllerGuiLayout.craftY(), 3, 3);
+            drawArrow(graphics, left + ControllerGuiLayout.CRAFT_X + 58, top + ControllerGuiLayout.resultY() + 5);
+            drawSlot(graphics, left + ControllerGuiLayout.RESULT_X, top + ControllerGuiLayout.resultY());
         }
         // メインインベントリとホットバーの枠
-        drawSlotGrid(graphics, left + ControllerGuiLayout.INV_X, top + ControllerGuiLayout.INV_Y, 9, 3);
-        drawSlotGrid(graphics, left + ControllerGuiLayout.INV_X, top + ControllerGuiLayout.HOTBAR_Y, 9, 1);
+        drawSlotGrid(graphics, left + ControllerGuiLayout.INV_X, top + ControllerGuiLayout.invY(), 9, 3);
+        drawSlotGrid(graphics, left + ControllerGuiLayout.INV_X, top + ControllerGuiLayout.hotbarY(), 9, 1);
     }
 
     private static void drawSlotGrid(GuiGraphics graphics, int x, int y, int cols, int rows) {
@@ -157,7 +197,7 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
                 this.font,
                 Component.translatable("gui.unifiedstorage.counts", sync.storageCount(), sync.itemCount()),
                 this.leftPos + 8,
-                this.topPos + 214,
+                this.topPos + ControllerGuiLayout.countsY(),
                 0xA0A0A0,
                 false
         );
@@ -175,6 +215,19 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         if (this.renameButton != null) {
             this.renameButton.visible = networkTab;
         }
+        if (this.colorBox != null) {
+            this.colorBox.visible = networkTab;
+            // 入力中でなければ、同期された色を #RRGGBB で入れる
+            if (networkTab && !this.colorBox.isFocused()) {
+                String hex = NetworkColor.formatHex(sync.color());
+                if (!this.colorBox.getValue().equals(hex)) {
+                    this.colorBox.setValue(hex);
+                }
+            }
+        }
+        if (this.applyColorButton != null) {
+            this.applyColorButton.visible = networkTab;
+        }
         if (ClientTerminalState.tab() == 0) {
             renderItems(graphics, sync, mouseX, mouseY);
             renderPatterns(graphics, sync);
@@ -191,7 +244,7 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         int gridLeft = this.leftPos + ControllerGuiLayout.ITEM_X;
         int gridTop = this.topPos + ControllerGuiLayout.ITEM_Y;
         int gridRight = gridLeft + ControllerGuiLayout.COLS * 18;
-        int gridBottom = gridTop + ControllerGuiLayout.ROWS * 18;
+        int gridBottom = gridTop + ControllerGuiLayout.rows() * 18;
         graphics.enableScissor(gridLeft, gridTop, gridRight, gridBottom);
         for (int i = 0; i < sync.entries().size(); i++) {
             int x = gridLeft + (i % ControllerGuiLayout.COLS) * 18;
@@ -203,7 +256,7 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
             drawSmallCount(graphics, x, y, entry.count());
         }
         graphics.disableScissor();
-        drawScrollbar(graphics, sync.page(), sync.pageCount(), ControllerGuiLayout.ROWS);
+        drawScrollbar(graphics, sync.page(), sync.pageCount(), ControllerGuiLayout.rows());
     }
 
     /**
@@ -227,7 +280,7 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
             return ItemStack.EMPTY;
         }
         int gridTop = this.topPos + ControllerGuiLayout.ITEM_Y;
-        int gridBottom = gridTop + ControllerGuiLayout.ROWS * 18;
+        int gridBottom = gridTop + ControllerGuiLayout.rows() * 18;
         for (int i = 0; i < sync.entries().size(); i++) {
             int x = this.leftPos + ControllerGuiLayout.ITEM_X + (i % ControllerGuiLayout.COLS) * 18;
             int y = gridTop + (i / ControllerGuiLayout.COLS) * 18;
@@ -240,7 +293,7 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
     }
 
     private void renderStorages(GuiGraphics graphics, S2CTerminalSyncPayload sync) {
-        int visible = ControllerGuiLayout.STORAGE_VISIBLE;
+        int visible = ControllerGuiLayout.storageVisible();
         int maxScroll = Math.max(0, sync.storages().size() - visible);
         this.storageScroll = Mth.clamp(this.storageScroll, 0, maxScroll);
         int y = this.topPos + ControllerGuiLayout.ITEM_Y;
@@ -294,8 +347,7 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.links", sync.connections().size()), this.leftPos + 8, this.topPos + 146, 0xFFFFFF, false);
         graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.link_hint"), this.leftPos + 8, this.topPos + 158, 0xA0A0A0, false);
         graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.color"), this.leftPos + 8, this.topPos + 174, 0xFFFFFF, false);
-        graphics.fill(this.leftPos + 70, this.topPos + 172, this.leftPos + 86, this.topPos + 186, 0xFF000000 | sync.color());
-        graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.color_hint"), this.leftPos + 90, this.topPos + 174, 0xA0A0A0, false);
+        graphics.fill(this.leftPos + 48, this.topPos + 172, this.leftPos + 64, this.topPos + 186, 0xFF000000 | sync.color());
         for (int i = 0; i < COLOR_PRESETS.length; i++) {
             int x = this.leftPos + 8 + (i % 6) * 18;
             int y = this.topPos + 190 + (i / 6) * 18;
@@ -315,7 +367,7 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
     }
 
     private void renderPatterns(GuiGraphics graphics, S2CTerminalSyncPayload sync) {
-        int y = this.topPos + ControllerGuiLayout.PATTERN_Y;
+        int y = this.topPos + ControllerGuiLayout.patternY();
         for (int i = 0; i < sync.patterns().size() && i < 3; i++) {
             CraftingPattern pattern = sync.patterns().get(i);
             graphics.drawString(this.font, pattern.name(), this.leftPos + ControllerGuiLayout.PATTERN_X, y, 0xFFFFFF, false);
@@ -326,7 +378,7 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
     private void drawScrollbar(GuiGraphics graphics, int scroll, int total, int visible) {
         int x = this.leftPos + ControllerGuiLayout.ITEM_X + ControllerGuiLayout.COLS * 18 + 2;
         int y = this.topPos + ControllerGuiLayout.ITEM_Y;
-        int height = ControllerGuiLayout.ROWS * 18;
+        int height = ControllerGuiLayout.rows() * 18;
         graphics.fill(x, y, x + 6, y + height, 0x66000000);
         int maxScroll = Math.max(0, total - visible);
         int thumb = maxScroll == 0 ? height : Math.max(12, height * visible / Math.max(visible, total));
@@ -339,7 +391,7 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         S2CTerminalSyncPayload sync = ClientTerminalState.last();
         if (ClientTerminalState.tab() == 0 && sync != null) {
             int gridTop = this.topPos + ControllerGuiLayout.ITEM_Y;
-            int gridBottom = gridTop + ControllerGuiLayout.ROWS * 18;
+            int gridBottom = gridTop + ControllerGuiLayout.rows() * 18;
             for (int i = 0; i < sync.entries().size(); i++) {
                 int x = this.leftPos + ControllerGuiLayout.ITEM_X + (i % ControllerGuiLayout.COLS) * 18;
                 int y = gridTop + (i / ControllerGuiLayout.COLS) * 18;
@@ -358,7 +410,7 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
             }
         } else if (ClientTerminalState.tab() == 1 && sync != null) {
             int y = this.topPos + ControllerGuiLayout.ITEM_Y;
-            for (int i = 0; i < ControllerGuiLayout.STORAGE_VISIBLE; i++) {
+            for (int i = 0; i < ControllerGuiLayout.storageVisible(); i++) {
                 int index = this.storageScroll + i;
                 if (index >= sync.storages().size()) {
                     break;
@@ -388,13 +440,17 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
                 int x = this.leftPos + 8 + (i % 6) * 18;
                 int y = this.topPos + 190 + (i / 6) * 18;
                 if (mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16) {
-                    send(TerminalAction.SET_COLOR, 0, COLOR_PRESETS[i], "", null);
+                    send(TerminalAction.SET_COLOR, 0, COLOR_PRESETS[i], NetworkColor.formatHex(COLOR_PRESETS[i]), null);
+                    if (this.colorBox != null) {
+                        // 見本を押したら HEX 欄も同じ色にする
+                        this.colorBox.setValue(NetworkColor.formatHex(COLOR_PRESETS[i]));
+                    }
                     return true;
                 }
             }
         }
         if (sync != null && ClientTerminalState.tab() == 0) {
-            int y = this.topPos + ControllerGuiLayout.PATTERN_Y;
+            int y = this.topPos + ControllerGuiLayout.patternY();
             for (int i = 0; i < sync.patterns().size() && i < 3; i++) {
                 if (mouseY >= y && mouseY < y + 10 && mouseX >= this.leftPos + ControllerGuiLayout.PATTERN_X) {
                     if (button == 1) {
@@ -419,13 +475,13 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         int gridLeft = this.leftPos + ControllerGuiLayout.ITEM_X;
         int gridTop = this.topPos + ControllerGuiLayout.ITEM_Y;
         int gridRight = gridLeft + ControllerGuiLayout.COLS * 18 + 10;
-        int gridBottom = gridTop + ControllerGuiLayout.ROWS * 18;
+        int gridBottom = gridTop + ControllerGuiLayout.rows() * 18;
         if (mouseX < gridLeft || mouseX >= gridRight || mouseY < gridTop || mouseY >= gridBottom) {
             return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         }
         int step = scrollY > 0.0 ? -1 : 1;
         if (ClientTerminalState.tab() == 0) {
-            int maxScroll = Math.max(0, sync.pageCount() - ControllerGuiLayout.ROWS);
+            int maxScroll = Math.max(0, sync.pageCount() - ControllerGuiLayout.rows());
             int next = Mth.clamp(sync.page() + step, 0, maxScroll);
             if (next != sync.page()) {
                 send(TerminalAction.SET_PAGE, 0, next, "", null);
@@ -433,7 +489,7 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
             return true;
         }
         if (ClientTerminalState.tab() == 1) {
-            int maxScroll = Math.max(0, sync.storages().size() - ControllerGuiLayout.STORAGE_VISIBLE);
+            int maxScroll = Math.max(0, sync.storages().size() - ControllerGuiLayout.storageVisible());
             this.storageScroll = Mth.clamp(this.storageScroll + step, 0, maxScroll);
             return true;
         }
@@ -452,7 +508,24 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
             }
             return this.nameBox.keyPressed(keyCode, scanCode, modifiers);
         }
+        if (this.colorBox != null && this.colorBox.isFocused() && keyCode != GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == GLFW.GLFW_KEY_ENTER) {
+                applyHexColor();
+                return true;
+            }
+            return this.colorBox.keyPressed(keyCode, scanCode, modifiers);
+        }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    private void applyHexColor() {
+        Integer color = NetworkColor.parseHex(this.colorBox == null ? "" : this.colorBox.getValue());
+        if (color == null) {
+            // 読めない文字なら送らない
+            return;
+        }
+        send(TerminalAction.SET_COLOR, 0, color, NetworkColor.formatHex(color), null);
+        this.colorBox.setValue(NetworkColor.formatHex(color));
     }
 
     private void send(TerminalAction action, int index, int value, String text, ItemStackKey key) {
@@ -484,6 +557,30 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         graphics.pose().scale(scale, scale, 1.0F);
         graphics.drawString(this.font, text, 0, 0, 0xFFFFFF, true);
         graphics.pose().popPose();
+    }
+
+    private void applyRowLimit() {
+        int fit = ControllerGuiLayout.maxRowsFor(this.height);
+        int wanted = Math.min(ClientTerminalState.rows(), fit);
+        ClientTerminalState.setRows(wanted);
+    }
+
+    private void switchTab(int tab) {
+        ClientTerminalState.setTab(tab);
+        // タブごとに下側の枠位置が変わるので作り直す
+        this.rebuildWidgets();
+    }
+
+    private void changeRows(int delta) {
+        int fit = ControllerGuiLayout.maxRowsFor(this.height);
+        int next = Mth.clamp(ControllerGuiLayout.rows() + delta, ControllerGuiLayout.MIN_ROWS, fit);
+        if (next == ControllerGuiLayout.rows()) {
+            return;
+        }
+        ClientTerminalState.setRows(next);
+        send(TerminalAction.SET_ROWS, 0, next, "", null);
+        // 段数が変わったら枠とボタン位置を作り直す
+        this.rebuildWidgets();
     }
 
     private Component sortLabel() {
