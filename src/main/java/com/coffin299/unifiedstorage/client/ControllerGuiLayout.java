@@ -55,11 +55,6 @@ public final class ControllerGuiLayout {
         return craftY();
     }
 
-    public static int patternButtonY() {
-        // 3x3 作業台の下へ置き、インベントリ枠と重ねない
-        return craftY() + 58;
-    }
-
     public static int countsY() {
         return ITEM_Y + rows * 18 + 2;
     }
@@ -83,8 +78,8 @@ public final class ControllerGuiLayout {
             // 名前・色の操作欄の下
             return 232;
         }
-        // 保存ボタンの下に余白を空けてインベントリを始める
-        return patternButtonY() + 24;
+        // 作業台の下に余白を空けてインベントリを始める
+        return craftY() + 62;
     }
 
     public static int hotbarY() {
@@ -115,8 +110,8 @@ public final class ControllerGuiLayout {
     private static int itemsHeight() {
         // 一覧タブの高さだけを段数候補の判定に使う
         int craft = countsY() + 12;
-        // 作業台 54px、保存ボタン、インベントリ開始までの余白
-        int inventory = craft + 58 + 24;
+        // 作業台 54px とインベントリ開始までの余白
+        int inventory = craft + 62;
         return inventory + 58 + 20;
     }
 

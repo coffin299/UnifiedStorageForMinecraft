@@ -36,7 +36,6 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
     private Button applyColorButton;
     private Button sortButton;
     private Button filterButton;
-    private Button savePatternButton;
     // 倉庫タブ用のローカルスクロール行
     private int storageScroll;
     // 検索後の一覧スクロール行
@@ -114,9 +113,6 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
                 .bounds(this.leftPos + 56, this.topPos + 2, 78, 16).build());
         this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.tab.items"), b -> switchTab(0))
                 .bounds(this.leftPos + 160, this.topPos + 2, 52, 16).build());
-        this.savePatternButton = this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.save_pattern"), b ->
-                send(TerminalAction.SAVE_PATTERN, 0, 0, "", null)
-        ).bounds(this.leftPos + ControllerGuiLayout.PATTERN_X, this.topPos + ControllerGuiLayout.patternButtonY(), 94, 16).build());
         this.nameBox = new EditBox(this.font, this.leftPos + 8, this.topPos + 42, 140, 14, Component.translatable("gui.unifiedstorage.name"));
         this.nameBox.setMaxLength(32);
         this.nameBox.setHint(Component.translatable("gui.unifiedstorage.name"));
@@ -278,9 +274,6 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
                 0xA0A0A0,
                 false
         );
-        if (this.savePatternButton != null) {
-            this.savePatternButton.visible = ClientTerminalState.tab() == 0;
-        }
         boolean networkTab = ClientTerminalState.tab() == 2;
         if (this.nameBox != null) {
             this.nameBox.visible = networkTab;

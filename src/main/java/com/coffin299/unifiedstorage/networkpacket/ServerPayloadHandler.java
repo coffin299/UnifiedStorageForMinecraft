@@ -123,7 +123,9 @@ public final class ServerPayloadHandler {
                 }
             }
             case OPEN_CRAFT -> openCraft(player, payload.pos());
-            case SAVE_PATTERN -> savePattern(player, network);
+            // 保存ボタンは廃止したので、古い操作は無視する
+            case SAVE_PATTERN -> {
+            }
             case CRAFT_PATTERN -> craftPattern(player, network, payload.index());
             case DELETE_PATTERN -> {
                 if (payload.index() >= 0 && payload.index() < network.patterns().size()) {
@@ -333,25 +335,6 @@ public final class ServerPayloadHandler {
                     buf.writeUUID(network.id());
                 }
         );
-    }
-
-    private static void savePattern(ServerPlayer player, StorageNetwork network) {
-        net.minecraft.world.inventory.TransientCraftingContainer craftSlots = null;
-        if (player.containerMenu instanceof StorageTerminalMenu terminalMenu) {
-            craftSlots = terminalMenu.craftSlots();
-        } else if (player.containerMenu instanceof CraftingTerminalMenu craftingMenu) {
-            craftSlots = craftingMenu.craftSlots();
-        }
-        if (craftSlots == null) {
-            return;
-        }
-        CraftingPattern pattern = CraftingService.createPattern(player.serverLevel(), craftSlots, "");
-        if (pattern == null) {
-            player.displayClientMessage(Component.translatable("message.unifiedstorage.pattern.invalid"), true);
-            return;
-        }
-        network.patterns().add(pattern);
-        NetworkSavedData.get(player.server).markDirty();
     }
 
     private static void craftPattern(ServerPlayer player, StorageNetwork network, int index) {

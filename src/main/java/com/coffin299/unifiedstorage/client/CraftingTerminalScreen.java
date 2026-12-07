@@ -6,7 +6,6 @@ import com.coffin299.unifiedstorage.networkpacket.C2STerminalPayload;
 import com.coffin299.unifiedstorage.networkpacket.S2CTerminalSyncPayload;
 import com.coffin299.unifiedstorage.networkpacket.TerminalAction;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -33,9 +32,6 @@ public class CraftingTerminalScreen extends AbstractContainerScreen<CraftingTerm
     @Override
     protected void init() {
         super.init();
-        this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.save_pattern"), b ->
-                send(TerminalAction.SAVE_PATTERN, 0)
-        ).bounds(this.leftPos + 8, this.topPos + 100, 70, 14).build());
         send(TerminalAction.REQUEST_SYNC, 0);
     }
 
