@@ -163,17 +163,38 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
             drawArrow(graphics, left + ControllerGuiLayout.CRAFT_X + 58, top + ControllerGuiLayout.resultY() + 5);
             drawSlot(graphics, left + ControllerGuiLayout.RESULT_X, top + ControllerGuiLayout.resultY());
         }
-        // メインインベントリとホットバーの枠
-        drawSlotGrid(graphics, left + ControllerGuiLayout.INV_X, top + ControllerGuiLayout.invY(), 9, 3);
-        drawSlotGrid(graphics, left + ControllerGuiLayout.INV_X, top + ControllerGuiLayout.hotbarY(), 9, 1);
+        // 半透明でも枠が見えるよう、プレイヤーインベントリだけ濃い下地を敷く
+        drawInventoryGrid(graphics, left, top);
     }
 
     private static void drawSlotGrid(GuiGraphics graphics, int x, int y, int cols, int rows) {
+        drawSlotGrid(graphics, x, y, cols, rows, false);
+    }
+
+    private static void drawSlotGrid(GuiGraphics graphics, int x, int y, int cols, int rows, boolean inventory) {
         for (int row = 0; row < rows; row++) {
             for (int col = 0; col < cols; col++) {
-                drawSlot(graphics, x + col * 18, y + row * 18);
+                int slotX = x + col * 18;
+                int slotY = y + row * 18;
+                if (inventory) {
+                    // プレイヤー枠は濃いスロットで描く
+                    drawInventorySlot(graphics, slotX, slotY);
+                } else {
+                    drawSlot(graphics, slotX, slotY);
+                }
             }
         }
+    }
+
+    private static void drawInventoryGrid(GuiGraphics graphics, int left, int top) {
+        int x = left + ControllerGuiLayout.INV_X;
+        int invY = top + ControllerGuiLayout.invY();
+        int hotbarY = top + ControllerGuiLayout.hotbarY();
+        // 木目が透けても 9x3 とホットバーの範囲が分かる下地
+        graphics.fill(x - 3, invY - 3, x + 9 * 18 + 3, hotbarY + 18 + 3, 0x8810141C);
+        drawSlotGrid(graphics, x, invY, 9, 3, true);
+        // ホットバーはメイン枠と分けて描く
+        drawSlotGrid(graphics, x, hotbarY, 9, 1, true);
     }
 
     private static void drawSlot(GuiGraphics graphics, int x, int y) {
@@ -183,6 +204,16 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         graphics.fill(x, y + 17, x + 18, y + 18, 0xCCD0D8E0);
         graphics.fill(x, y, x + 1, y + 18, 0xCCD0D8E0);
         graphics.fill(x + 17, y, x + 18, y + 18, 0xCCD0D8E0);
+    }
+
+    private static void drawInventorySlot(GuiGraphics graphics, int x, int y) {
+        // プレイヤー枠は内側を暗くして、アイテム置き場だと分かるようにする
+        graphics.fill(x, y, x + 18, y + 18, 0xCC0A0E14);
+        graphics.fill(x + 1, y + 1, x + 17, y + 17, 0xAA1C2430);
+        graphics.fill(x, y, x + 18, y + 1, 0xFFE8EEF4);
+        graphics.fill(x, y + 17, x + 18, y + 18, 0xFF8A96A4);
+        graphics.fill(x, y, x + 1, y + 18, 0xFFE8EEF4);
+        graphics.fill(x + 17, y, x + 18, y + 18, 0xFF8A96A4);
     }
 
     private static void drawArrow(GuiGraphics graphics, int x, int y) {
