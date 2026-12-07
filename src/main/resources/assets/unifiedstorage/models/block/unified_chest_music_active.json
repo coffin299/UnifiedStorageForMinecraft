@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "up": "unifiedstorage:block/unified_chest_music_top",
+    "down": "unifiedstorage:block/unified_chest_music_bottom",
+    "north": "unifiedstorage:block/unified_chest_music_front_active",
+    "south": "unifiedstorage:block/unified_chest_music_back",
+    "east": "unifiedstorage:block/unified_chest_music_side_active",
+    "west": "unifiedstorage:block/unified_chest_music_side_active",
+    "particle": "unifiedstorage:block/unified_chest_music_front_active"
+  }
+}

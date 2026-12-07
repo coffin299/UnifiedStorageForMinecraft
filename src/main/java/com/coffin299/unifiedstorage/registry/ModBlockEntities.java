@@ -6,6 +6,7 @@ import com.coffin299.unifiedstorage.blockentity.NetworkBridgeBlockEntity;
 import com.coffin299.unifiedstorage.blockentity.StorageControllerBlockEntity;
 import com.coffin299.unifiedstorage.blockentity.StorageInterfaceBlockEntity;
 import com.coffin299.unifiedstorage.blockentity.StorageTerminalBlockEntity;
+import com.coffin299.unifiedstorage.blockentity.UnifiedChestMusicBlockEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -60,6 +61,15 @@ public final class ModBlockEntities {
                     () -> BlockEntityType.Builder.of(
                             NetworkBridgeBlockEntity::new,
                             ModBlocks.NETWORK_BRIDGE.get()
+                    ).build(null)
+            );
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<UnifiedChestMusicBlockEntity>> UNIFIED_CHEST_MUSIC =
+            BLOCK_ENTITIES.register(
+                    "unified_chest_music",
+                    () -> BlockEntityType.Builder.of(
+                            UnifiedChestMusicBlockEntity::new,
+                            ModBlocks.UNIFIED_CHEST_MUSIC.get()
                     ).build(null)
             );
 

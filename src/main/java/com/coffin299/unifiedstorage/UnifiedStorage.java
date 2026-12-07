@@ -1,5 +1,6 @@
 package com.coffin299.unifiedstorage;
 
+import com.coffin299.unifiedstorage.music.MusicConfig;
 import com.coffin299.unifiedstorage.networkpacket.ModPayloads;
 import com.coffin299.unifiedstorage.registry.ModBlockEntities;
 import com.coffin299.unifiedstorage.registry.ModBlocks;
@@ -11,6 +12,7 @@ import com.coffin299.unifiedstorage.registry.ModMenus;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.common.Mod;
 import org.slf4j.Logger;
 
@@ -43,5 +45,7 @@ public class UnifiedStorage {
         modEventBus.addListener(ModCapabilities::register);
         // Payload 登録
         modEventBus.addListener(ModPayloads::register);
+        // 音楽機能の SERVER 設定。ストレージ機能とは独立
+        modContainer.registerConfig(ModConfig.Type.SERVER, MusicConfig.SPEC);
     }
 }

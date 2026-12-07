@@ -1,0 +1,10 @@
+{
+  "comparator_output": 1,
+  "description": {
+    "translate": "jukebox_song.unifiedstorage.network_disc"
+  },
+  "length_in_seconds": 3600.0,
+  "sound_event": {
+    "sound_id": "unifiedstorage:network_disc_silent"
+  }
+}

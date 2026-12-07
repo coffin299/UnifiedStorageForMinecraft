@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "unifiedstorage:item/network_music_disc"
+  }
+}

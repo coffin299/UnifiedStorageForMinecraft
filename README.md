@@ -51,6 +51,20 @@ gradlew.bat runGameTestServer
 5. 選択後、別の Controller を右クリックすると同一ディメンション内でネットワークを接続する。Shift + 右クリックで切断する
 6. Controller を右クリックすると統合 GUI が開く。ホッパーは Controller へ搬入できる
 
+Unified Chest Music を右クリックすると音楽 GUI が開く。PC 内の MP3 / OGG / OPUS をアップロードするとサーバー共有ライブラリへ登録され、Network Music Disc を生成できる。ライブラリで音源を選ぶと、曲名・アーティスト名・表示用ファイル名を編集して保存できる。レコードはバニラのジュークボックスで再生し、到達距離と減衰はバニラレコードと同じ（最大 64 ブロック、線形減衰）。
+
+音源は `config/unifiedstorage/music/` に保存する。FFmpeg が PATH にあれば再生用 OGG へ変換する。無い場合は Java デコードで再生し、GUI とログにその旨を出す。
+
+サーバー設定 (`config` の SERVER):
+
+- `music.enabled` 音楽機能の有効・無効（無効でもストレージ機能は動作する）
+- `music.maxUploadBytes` 最大アップロードサイズ（初期 50MB）
+- `music.maxConcurrentUploads` 同時アップロード数
+- `music.maxTracks` 最大登録数
+- `music.maxLibraryBytes` ライブラリ総容量
+- `music.playbackRange` 再生カットオフ（8〜64、初期 64）
+- `music.adminOnlyUpload` 管理者限定アップロード
+
 Storage Linker のアイテム詳細にも同じ操作手順を表示します。
 
 Linker を持ってブロックを見ると、所属ネットワーク名を表示します。未所属なら `NONE` です。
@@ -79,6 +93,7 @@ Controller GUI 操作:
 - `automation`: Interface、ホッパー、レッドストーン
 - `crafting`: RecipeManager とパターン
 - `menu` / `client` / `networkpacket`: GUI と通信
+- `music`: Unified Chest Music。ストレージネットワークとは独立したサブシステム
 
 ## Implemented features
 
@@ -97,6 +112,7 @@ Controller GUI 操作:
 - ネットワーク名の変更（重複不可）と識別色の変更（見本または `#RRGGBB`）
 - 登録チェストへの薄い乗算オーバーレイ
 - Linker 所持中の照準で所属ネットワーク名を表示（未所属は NONE）
+- Unified Chest Music による音源アップロード、共有ライブラリ、Network Music Disc、バニラジュークボックス再生
 - 英語/日本語翻訳、Creative Tab
 
 ## Known limits
@@ -104,3 +120,5 @@ Controller GUI 操作:
 - ネットワーク間接続は同一ディメンションのみ
 - 複数段階クラフトは `CraftingPlanner` で拡張可能な構造とし、実行の確実な対象は単一レシピ
 - GUI はコード描画の半透明パネルを使う
+- 音楽機能は共有ライブラリ方式。クライアントは外部音源を直接再生しない
+- FFmpeg は任意。未導入でも Java デコードで動作する

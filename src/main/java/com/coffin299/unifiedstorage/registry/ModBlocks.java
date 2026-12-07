@@ -6,6 +6,7 @@ import com.coffin299.unifiedstorage.block.NetworkBridgeBlock;
 import com.coffin299.unifiedstorage.block.StorageControllerBlock;
 import com.coffin299.unifiedstorage.block.StorageInterfaceBlock;
 import com.coffin299.unifiedstorage.block.StorageTerminalBlock;
+import com.coffin299.unifiedstorage.block.UnifiedChestMusicBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
@@ -43,6 +44,11 @@ public final class ModBlocks {
     public static final DeferredBlock<NetworkBridgeBlock> NETWORK_BRIDGE = BLOCKS.register(
             "network_bridge",
             () -> new NetworkBridgeBlock(machineProperties())
+    );
+    // 音楽共有ブロック。ストレージネットワークには参加しない
+    public static final DeferredBlock<UnifiedChestMusicBlock> UNIFIED_CHEST_MUSIC = BLOCKS.register(
+            "unified_chest_music",
+            () -> new UnifiedChestMusicBlock(machineProperties())
     );
 
     private ModBlocks() {

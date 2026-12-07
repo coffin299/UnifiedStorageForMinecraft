@@ -1,6 +1,7 @@
 package com.coffin299.unifiedstorage.registry;
 
 import com.coffin299.unifiedstorage.UnifiedStorage;
+import com.coffin299.unifiedstorage.item.NetworkMusicDiscItem;
 import com.coffin299.unifiedstorage.item.StorageLinkerItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -34,10 +35,19 @@ public final class ModItems {
             "network_bridge",
             ModBlocks.NETWORK_BRIDGE
     );
+    public static final DeferredItem<BlockItem> UNIFIED_CHEST_MUSIC = ITEMS.registerSimpleBlockItem(
+            "unified_chest_music",
+            ModBlocks.UNIFIED_CHEST_MUSIC
+    );
     // 登録用 Linker。スタック不可
     public static final DeferredItem<StorageLinkerItem> STORAGE_LINKER = ITEMS.register(
             "storage_linker",
             () -> new StorageLinkerItem(new Item.Properties().stacksTo(1))
+    );
+    // 共有音源を参照する専用レコード。スタック不可
+    public static final DeferredItem<NetworkMusicDiscItem> NETWORK_MUSIC_DISC = ITEMS.register(
+            "network_music_disc",
+            () -> new NetworkMusicDiscItem(new Item.Properties().stacksTo(1))
     );
 
     private ModItems() {

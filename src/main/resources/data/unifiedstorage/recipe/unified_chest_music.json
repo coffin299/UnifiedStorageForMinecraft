@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["NJN", "JCJ", "NJN"],
+  "key": {
+    "N": { "item": "minecraft:note_block" },
+    "J": { "item": "minecraft:jukebox" },
+    "C": { "item": "minecraft:chest" }
+  },
+  "result": { "id": "unifiedstorage:unified_chest_music", "count": 1 }
+}

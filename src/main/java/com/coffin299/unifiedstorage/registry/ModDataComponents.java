@@ -2,6 +2,7 @@ package com.coffin299.unifiedstorage.registry;
 
 import com.coffin299.unifiedstorage.UnifiedStorage;
 import com.coffin299.unifiedstorage.item.LinkerData;
+import com.coffin299.unifiedstorage.item.NetworkMusicDiscData;
 import net.minecraft.core.component.DataComponentType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -20,6 +21,15 @@ public final class ModDataComponents {
                     builder -> builder
                             .persistent(LinkerData.CODEC)
                             .networkSynchronized(LinkerData.STREAM_CODEC)
+            );
+
+    // Network Music Disc の参照情報
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<NetworkMusicDiscData>> NETWORK_MUSIC_DISC =
+            COMPONENTS.registerComponentType(
+                    "network_music_disc",
+                    builder -> builder
+                            .persistent(NetworkMusicDiscData.CODEC)
+                            .networkSynchronized(NetworkMusicDiscData.STREAM_CODEC)
             );
 
     private ModDataComponents() {

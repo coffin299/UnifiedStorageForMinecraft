@@ -1,0 +1,10 @@
+{
+  "network_disc_silent": {
+    "sounds": [
+      {
+        "name": "unifiedstorage:network_disc_silent",
+        "stream": true
+      }
+    ]
+  }
+}

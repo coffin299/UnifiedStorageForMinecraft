@@ -21,7 +21,8 @@ sourceSets.main.resources {
 }
 
 repositories {
-    // 追加リポジトリが必要ならここに書く
+    // 音声デコーダ取得用
+    mavenCentral()
 }
 
 base {
@@ -79,7 +80,10 @@ configurations {
 }
 
 dependencies {
-    // 任意依存はここに追加する
+    // MP3 / OGG / OPUS を Java で検証・デコードする。実行 jar に同梱する
+    jarJar(implementation("com.googlecode.soundlibs:jlayer:1.0.1.4"))
+    jarJar(implementation("org.jcraft:jorbis:0.0.17"))
+    jarJar(implementation("io.github.jaredmdobson:concentus:1.0.2"))
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

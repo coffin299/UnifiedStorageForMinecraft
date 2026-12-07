@@ -5,6 +5,7 @@
     "unifiedstorage:storage_terminal",
     "unifiedstorage:crafting_terminal",
     "unifiedstorage:storage_interface",
-    "unifiedstorage:network_bridge"
+    "unifiedstorage:network_bridge",
+    "unifiedstorage:unified_chest_music"
   ]
 }
