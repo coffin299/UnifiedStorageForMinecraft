@@ -16,6 +16,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
@@ -79,8 +80,7 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         // 段数とタブに合わせて高さを決めてから中央寄せする
         this.imageHeight = ControllerGuiLayout.height();
         super.init();
-        this.leftPos = (this.width - this.imageWidth) / 2;
-        this.topPos = this.imageHeight >= this.height ? 0 : Math.max(0, (this.height - this.imageHeight) / 2);
+        placeGui();
         this.menu.relayout();
         this.inventoryLabelY = ControllerGuiLayout.invY() - 12;
         String previousSearch = this.search == null ? "" : this.search.getValue();
@@ -206,6 +206,34 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         graphics.fill(x + 17, y, x + 18, y + 18, 0xCCD0D8E0);
     }
 
+    private void drawPlayerSlotFrames(GuiGraphics graphics) {
+        // 結果枠と作業台も含め、有効なスロットへ枠を重ねる
+        for (int i = 0; i < this.menu.slots.size(); i++) {
+            Slot slot = this.menu.slots.get(i);
+            if (!slot.isActive()) {
+                continue;
+            }
+            int x = this.leftPos + slot.x;
+            int y = this.topPos + slot.y;
+            // 中身は塗らず、枠線だけをアイテムの手前へ出す
+            graphics.fill(x, y, x + 18, y + 1, 0xFFF2F6FA);
+            graphics.fill(x, y + 17, x + 18, y + 18, 0xFF9AA6B2);
+            graphics.fill(x, y, x + 1, y + 18, 0xFFF2F6FA);
+            graphics.fill(x + 17, y, x + 18, y + 18, 0xFF9AA6B2);
+        }
+    }
+
+    private void placeGui() {
+        this.leftPos = (this.width - this.imageWidth) / 2;
+        if (this.imageHeight > this.height) {
+            // GUI が画面より高いときは、下のインベントリを画面内へ残す
+            this.topPos = this.height - this.imageHeight;
+            return;
+        }
+        // 収まるときは中央寄せする
+        this.topPos = Math.max(0, (this.height - this.imageHeight) / 2);
+    }
+
     private static void drawInventorySlot(GuiGraphics graphics, int x, int y) {
         // プレイヤー枠は内側を暗くして、アイテム置き場だと分かるようにする
         graphics.fill(x, y, x + 18, y + 18, 0xCC0A0E14);
@@ -225,6 +253,8 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
+        // アイテム描画の後に枠を重ね、インベントリグリッドを必ず見せる
+        drawPlayerSlotFrames(graphics);
         S2CTerminalSyncPayload sync = ClientTerminalState.last();
         if (sync == null) {
             return;
@@ -494,6 +524,7 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
                     if (button == 1) {
                         send(TerminalAction.EXTRACT_ONE, i, 0, "", key);
                     } else if (shift) {
+                        // サーバー側で 1 スタック分に制限する
                         send(TerminalAction.EXTRACT_ALL, i, 0, "", key);
                     } else {
                         send(TerminalAction.EXTRACT_STACK, i, 0, "", key);
@@ -731,6 +762,10 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         int fit = ControllerGuiLayout.maxRowsFor(this.height);
         int wanted = Math.min(ClientTerminalState.rows(), fit);
         ClientTerminalState.setRows(wanted);
+        // 最小段数でも高いときは、さらに段数を下げてインベントリを画面内へ入れる
+        while (ControllerGuiLayout.rows() > ControllerGuiLayout.MIN_ROWS && ControllerGuiLayout.height() > this.height) {
+            ClientTerminalState.setRows(ControllerGuiLayout.rows() - 1);
+        }
     }
 
     private void switchTab(int tab) {

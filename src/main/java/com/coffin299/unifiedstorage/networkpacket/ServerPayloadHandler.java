@@ -101,7 +101,8 @@ public final class ServerPayloadHandler {
             }
             case EXTRACT_STACK -> extract(player, network, payload.key(), stackSize(payload.key()));
             case EXTRACT_ONE -> extract(player, network, payload.key(), 1);
-            case EXTRACT_ALL -> extract(player, network, payload.key(), Integer.MAX_VALUE);
+            // Shift 抽出は 1 スタック、最大 64 個まで
+            case EXTRACT_ALL -> extract(player, network, payload.key(), shiftExtractAmount(payload.key()));
             case INSERT_SLOT -> insertSlot(player, network, payload.index());
             case INSERT_ALL -> insertAll(player, network);
             case UNLINK_STORAGE -> unlink(player, network, payload);
@@ -186,6 +187,11 @@ public final class ServerPayloadHandler {
             return 0;
         }
         return key.prototype().getMaxStackSize();
+    }
+
+    private static int shiftExtractAmount(ItemStackKey key) {
+        // 64 個を超える Mod スタックでも、Shift では 64 個までに抑える
+        return Math.min(64, stackSize(key));
     }
 
     private static void extract(ServerPlayer player, StorageNetwork network, ItemStackKey key, int amount) {
