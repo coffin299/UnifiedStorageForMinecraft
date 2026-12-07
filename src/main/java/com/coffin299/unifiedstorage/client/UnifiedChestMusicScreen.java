@@ -34,6 +34,8 @@ public class UnifiedChestMusicScreen extends AbstractContainerScreen<UnifiedChes
     private UUID selectedTrack;
     private boolean confirmDelete;
     private int lastTab = -1;
+    // ライブラリ同期でボタンを組み直したかを判定する
+    private boolean lastAdmin;
 
     public UnifiedChestMusicScreen(UnifiedChestMusicMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -50,9 +52,27 @@ public class UnifiedChestMusicScreen extends AbstractContainerScreen<UnifiedChes
         queryLibrary();
     }
 
+    /**
+     * ライブラリ同期後にボタン構成を更新する。
+     */
+    public void onLibraryUpdated() {
+        if (ClientMusicState.tab() == 0) {
+            rebuild();
+        }
+    }
+
     private void rebuild() {
+        // 組み直し前の入力値を保持する
+        String titleQuery = this.titleSearch == null ? "" : this.titleSearch.getValue();
+        String artistQuery = this.artistSearch == null ? "" : this.artistSearch.getValue();
+        String uploadTitle = this.titleBox == null ? "" : this.titleBox.getValue();
+        String uploadArtist = this.artistBox == null ? "" : this.artistBox.getValue();
+        String editTitle = this.editTitleBox == null ? "" : this.editTitleBox.getValue();
+        String editArtist = this.editArtistBox == null ? "" : this.editArtistBox.getValue();
+        String editFile = this.editFileBox == null ? "" : this.editFileBox.getValue();
         this.clearWidgets();
         this.lastTab = ClientMusicState.tab();
+        this.lastAdmin = ClientMusicState.admin();
         addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.music.tab.library"), b -> {
             ClientMusicState.setTab(0);
             rebuild();
@@ -64,6 +84,8 @@ public class UnifiedChestMusicScreen extends AbstractContainerScreen<UnifiedChes
         if (ClientMusicState.tab() == 0) {
             this.titleSearch = addRenderableWidget(new EditBox(this.font, this.leftPos + 8, this.topPos + 38, 100, 14, Component.translatable("gui.unifiedstorage.music.search_title")));
             this.artistSearch = addRenderableWidget(new EditBox(this.font, this.leftPos + 112, this.topPos + 38, 100, 14, Component.translatable("gui.unifiedstorage.music.search_artist")));
+            this.titleSearch.setValue(titleQuery);
+            this.artistSearch.setValue(artistQuery);
             addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.search"), b -> queryLibrary()).bounds(this.leftPos + 216, this.topPos + 36, 24, 16).build());
             this.editTitleBox = addRenderableWidget(new EditBox(this.font, this.leftPos + 52, this.topPos + 132, 188, 14, Component.translatable("gui.unifiedstorage.music.title")));
             this.editArtistBox = addRenderableWidget(new EditBox(this.font, this.leftPos + 52, this.topPos + 148, 188, 14, Component.translatable("gui.unifiedstorage.music.artist")));
@@ -71,13 +93,23 @@ public class UnifiedChestMusicScreen extends AbstractContainerScreen<UnifiedChes
             this.editTitleBox.setMaxLength(64);
             this.editArtistBox.setMaxLength(64);
             this.editFileBox.setMaxLength(128);
-            fillEditBoxes();
+            if (this.selectedTrack == null) {
+                this.editTitleBox.setValue(editTitle);
+                this.editArtistBox.setValue(editArtist);
+                this.editFileBox.setValue(editFile);
+            } else {
+                fillEditBoxes();
+            }
             addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.music.prev"), b -> changePage(-1)).bounds(this.leftPos + 8, this.topPos + 186, 36, 16).build());
             addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.music.next"), b -> changePage(1)).bounds(this.leftPos + 46, this.topPos + 186, 36, 16).build());
             addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.music.create_disc"), b -> createDisc()).bounds(this.leftPos + 84, this.topPos + 186, 62, 16).build());
             addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.music.save_edit"), b -> saveEdit()).bounds(this.leftPos + 148, this.topPos + 186, 44, 16).build());
             if (ClientMusicState.admin()) {
-                addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.music.delete"), b -> this.confirmDelete = true).bounds(this.leftPos + 194, this.topPos + 186, 46, 16).build());
+                // 確認ボタンを出すため、削除押下後に GUI を組み直す
+                addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.music.delete"), b -> {
+                    this.confirmDelete = true;
+                    rebuild();
+                }).bounds(this.leftPos + 194, this.topPos + 186, 46, 16).build());
             }
             if (this.confirmDelete) {
                 addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.music.confirm"), b -> deleteSelected()).bounds(this.leftPos + 70, this.topPos + 90, 50, 16).build());
@@ -90,6 +122,8 @@ public class UnifiedChestMusicScreen extends AbstractContainerScreen<UnifiedChes
             addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.music.choose_file"), b -> ClientUpload.chooseFile()).bounds(this.leftPos + 8, this.topPos + 38, 80, 16).build());
             this.titleBox = addRenderableWidget(new EditBox(this.font, this.leftPos + 8, this.topPos + 78, 180, 14, Component.translatable("gui.unifiedstorage.music.title")));
             this.artistBox = addRenderableWidget(new EditBox(this.font, this.leftPos + 8, this.topPos + 100, 180, 14, Component.translatable("gui.unifiedstorage.music.artist")));
+            this.titleBox.setValue(uploadTitle);
+            this.artistBox.setValue(uploadArtist);
             addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.music.upload"), b -> startUpload()).bounds(this.leftPos + 8, this.topPos + 186, 80, 16).build());
             addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.music.cancel"), b -> ClientUpload.cancel()).bounds(this.leftPos + 92, this.topPos + 186, 70, 16).build());
         } else {
@@ -104,7 +138,7 @@ public class UnifiedChestMusicScreen extends AbstractContainerScreen<UnifiedChes
     @Override
     protected void containerTick() {
         super.containerTick();
-        if (this.lastTab != ClientMusicState.tab()) {
+        if (this.lastTab != ClientMusicState.tab() || this.lastAdmin != ClientMusicState.admin()) {
             rebuild();
         }
     }
@@ -230,7 +264,9 @@ public class UnifiedChestMusicScreen extends AbstractContainerScreen<UnifiedChes
             PacketDistributor.sendToServer(new C2STrackDeletePayload(this.menu.pos(), this.selectedTrack));
         }
         this.confirmDelete = false;
+        this.selectedTrack = null;
         rebuild();
+        queryLibrary();
     }
 
     private void startUpload() {

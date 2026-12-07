@@ -47,6 +47,8 @@ public final class PlaybackManager {
     private static final Set<GlobalPos> STARTING = ConcurrentHashMap.newKeySet();
     // 再生し終えたジュークボックス。ディスクが残っていても同じ曲を即再開しない
     private static final Map<GlobalPos, UUID> FINISHED = new ConcurrentHashMap<>();
+    // デコード失敗した曲。ディスクを抜くまで再試行しない
+    private static final Map<GlobalPos, UUID> FAILED = new ConcurrentHashMap<>();
     private static final ExecutorService DECODE_POOL = Executors.newFixedThreadPool(2);
 
     private PlaybackManager() {
@@ -60,6 +62,7 @@ public final class PlaybackManager {
         GlobalPos key = GlobalPos.of(level.dimension(), pos.immutable());
         JUKEBOXES.remove(key);
         FINISHED.remove(key);
+        FAILED.remove(key);
         stop(key);
     }
 
@@ -96,6 +99,7 @@ public final class PlaybackManager {
             if (pos.dimension().equals(level.dimension()) && chunkPos.equals(new net.minecraft.world.level.ChunkPos(pos.pos()))) {
                 iterator.remove();
                 FINISHED.remove(pos);
+                FAILED.remove(pos);
                 stop(pos);
             }
         }
@@ -124,12 +128,20 @@ public final class PlaybackManager {
             if (isNetworkDisc(stack)) {
                 UUID trackId = trackIdOf(stack);
                 UUID finishedTrack = FINISHED.get(key);
+                UUID failedTrack = FAILED.get(key);
                 if (finishedTrack != null && finishedTrack.equals(trackId)) {
                     // 同じディスクが残っているだけなので再開しない
                     continue;
                 }
+                if (failedTrack != null && failedTrack.equals(trackId)) {
+                    // デコード失敗後は同じディスクのまま再試行しない
+                    continue;
+                }
                 if (finishedTrack != null) {
                     FINISHED.remove(key);
+                }
+                if (failedTrack != null) {
+                    FAILED.remove(key);
                 }
                 if (session == null) {
                     startAsync(level, key, stack);
@@ -138,6 +150,7 @@ public final class PlaybackManager {
                 }
             } else {
                 FINISHED.remove(key);
+                FAILED.remove(key);
                 if (session != null) {
                     stop(key);
                 }
@@ -157,6 +170,7 @@ public final class PlaybackManager {
             stop(key);
         }
         FINISHED.clear();
+        FAILED.clear();
     }
 
     private static void startAsync(ServerLevel level, GlobalPos key, ItemStack stack) {
@@ -205,6 +219,7 @@ public final class PlaybackManager {
                 });
             } catch (Exception exception) {
                 STARTING.remove(key);
+                FAILED.put(key, track.get().id());
                 UnifiedStorage.LOGGER.warn("Failed to decode track {}", track.get().id(), exception);
                 level.getServer().execute(() -> notifyMissing(level, key.pos()));
             }

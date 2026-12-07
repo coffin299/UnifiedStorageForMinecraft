@@ -80,6 +80,7 @@ public final class AudioDecoder {
         int sampleRate = 0;
         int channels = 0;
         int headerPackets = 0;
+        int[] pcmIndex = new int[1];
         while (offset < data.length) {
             int bufferIndex = sync.buffer(data.length - offset);
             byte[] buffer = sync.data;
@@ -108,6 +109,8 @@ public final class AudioDecoder {
                             validateFormat(sampleRate, channels);
                             dsp.synthesis_init(info);
                             block.init(dsp);
+                            // JOrbis は index が null だと NPE になる
+                            pcmIndex = new int[Math.max(1, channels)];
                         }
                         continue;
                     }
@@ -116,7 +119,7 @@ public final class AudioDecoder {
                     }
                     float[][][] samples = new float[1][][];
                     int frames;
-                    while ((frames = dsp.synthesis_pcmout(samples, null)) > 0) {
+                    while ((frames = dsp.synthesis_pcmout(samples, pcmIndex)) > 0) {
                         float[][] pcmChannels = samples[0];
                         for (int i = 0; i < frames; i++) {
                             for (int ch = 0; ch < channels; ch++) {

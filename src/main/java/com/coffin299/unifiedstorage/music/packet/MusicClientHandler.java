@@ -1,7 +1,9 @@
 package com.coffin299.unifiedstorage.music.packet;
 
+import com.coffin299.unifiedstorage.client.UnifiedChestMusicScreen;
 import com.coffin299.unifiedstorage.client.music.ClientMusicState;
 import com.coffin299.unifiedstorage.client.music.ClientPlayback;
+import net.minecraft.client.Minecraft;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
@@ -20,7 +22,13 @@ public final class MusicClientHandler {
     }
 
     public static void handleLibrary(S2CLibraryPagePayload payload, IPayloadContext context) {
-        context.enqueueWork(() -> ClientMusicState.acceptLibrary(payload));
+        context.enqueueWork(() -> {
+            ClientMusicState.acceptLibrary(payload);
+            // 管理者フラグ到着後に削除ボタンを出すため GUI を組み直す
+            if (Minecraft.getInstance().screen instanceof UnifiedChestMusicScreen screen) {
+                screen.onLibraryUpdated();
+            }
+        });
     }
 
     public static void handlePlaybackStart(S2CPlaybackStartPayload payload, IPayloadContext context) {

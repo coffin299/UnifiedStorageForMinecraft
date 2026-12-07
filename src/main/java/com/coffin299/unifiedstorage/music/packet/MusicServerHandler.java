@@ -68,6 +68,7 @@ public final class MusicServerHandler {
                 return;
             }
             MusicLibrary.get().remove(payload.trackId());
+            // 削除結果を GUI へ返す
             sendLibrary(player, "", "", 0);
         }));
     }
