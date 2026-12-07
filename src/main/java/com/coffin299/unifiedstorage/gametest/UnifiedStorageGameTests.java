@@ -276,10 +276,10 @@ public final class UnifiedStorageGameTests {
         helper.setBlock(controller, ModBlocks.STORAGE_CONTROLLER.get());
         helper.setBlock(left, Blocks.CHEST.defaultBlockState()
                 .setValue(ChestBlock.FACING, Direction.NORTH)
-                .setValue(net.minecraft.world.level.block.state.properties.ChestType.LEFT));
+                .setValue(ChestBlock.TYPE, ChestType.LEFT));
         helper.setBlock(right, Blocks.CHEST.defaultBlockState()
                 .setValue(ChestBlock.FACING, Direction.NORTH)
-                .setValue(net.minecraft.world.level.block.state.properties.ChestType.RIGHT));
+                .setValue(ChestBlock.TYPE, ChestType.RIGHT));
         StorageNetwork network = NetworkLookup.findByController(
                 level.getServer(),
                 level.dimension().location(),
