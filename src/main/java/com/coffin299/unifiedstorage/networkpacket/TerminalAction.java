@@ -24,5 +24,6 @@ public enum TerminalAction {
     DELETE_PATTERN,
     SET_STORAGE_FILTER,
     SET_INTERFACE,
-    REQUEST_SYNC
+    REQUEST_SYNC,
+    SET_COLOR
 }

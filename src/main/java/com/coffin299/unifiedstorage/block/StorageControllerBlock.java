@@ -147,7 +147,7 @@ public class StorageControllerBlock extends BaseEntityBlock {
         UUID owner = placer != null ? placer.getUUID() : UUID.fromString("00000000-0000-0000-0000-000000000001");
         StorageNetwork network = new StorageNetwork(UUID.randomUUID(), serverLevel.dimension().location(), pos, owner);
         if (placer != null) {
-            network.setName(placer.getName().getString() + "'s Network");
+            network.setName(uniqueDefaultName(serverLevel.getServer(), placer.getName().getString() + "のネットワーク"));
         }
         NetworkSavedData.get(serverLevel.getServer()).put(network);
         NetworkOverlayService.syncDimension(serverLevel);
@@ -171,5 +171,27 @@ public class StorageControllerBlock extends BaseEntityBlock {
             }
         }
         super.onRemove(state, level, pos, newState, movedByPiston);
+    }
+
+    /**
+     * 既存ネットワークと重ならない初期名を作る。
+     */
+    private static String uniqueDefaultName(net.minecraft.server.MinecraftServer server, String base) {
+        String candidate = base;
+        int suffix = 2;
+        while (nameUsed(server, candidate)) {
+            candidate = base + " " + suffix;
+            suffix++;
+        }
+        return candidate;
+    }
+
+    private static boolean nameUsed(net.minecraft.server.MinecraftServer server, String name) {
+        for (StorageNetwork network : NetworkSavedData.get(server).all()) {
+            if (network.name().equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

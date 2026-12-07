@@ -105,12 +105,7 @@ public final class ServerPayloadHandler {
             case INSERT_ALL -> insertAll(player, network);
             case UNLINK_STORAGE -> unlink(player, network, payload);
             case SET_PRIORITY -> setPriority(network, payload);
-            case RENAME -> {
-                if (network.owner().equals(player.getUUID())) {
-                    network.setName(payload.text());
-                    NetworkSavedData.get(player.server).markDirty();
-                }
-            }
+            case RENAME -> rename(player, network, payload);
             case TOGGLE_PUBLIC -> {
                 if (network.owner().equals(player.getUUID())) {
                     network.setPubliclyAccessible(!network.publiclyAccessible());
@@ -135,7 +130,51 @@ public final class ServerPayloadHandler {
             }
             case SET_STORAGE_FILTER -> setFilter(network, payload);
             case SET_INTERFACE -> setInterface(player, payload);
+            case SET_COLOR -> setColor(player, network, payload);
         }
+    }
+
+    private static void rename(ServerPlayer player, StorageNetwork network, C2STerminalPayload payload) {
+        // 名前変更はオーナーだけ
+        if (!network.owner().equals(player.getUUID())) {
+            player.displayClientMessage(Component.translatable("message.unifiedstorage.denied"), true);
+            return;
+        }
+        String name = payload.text() == null ? "" : payload.text().trim();
+        if (name.isEmpty() || name.length() > 32) {
+            player.displayClientMessage(Component.translatable("message.unifiedstorage.rename.invalid"), true);
+            return;
+        }
+        if (nameTaken(player.server, name, network.id())) {
+            player.displayClientMessage(Component.translatable("message.unifiedstorage.rename.taken", name), true);
+            return;
+        }
+        network.setName(name);
+        NetworkSavedData.get(player.server).markDirty();
+        NetworkOverlayService.syncAll(player.server);
+        player.displayClientMessage(Component.translatable("message.unifiedstorage.rename.ok", name), true);
+    }
+
+    private static boolean nameTaken(net.minecraft.server.MinecraftServer server, String name, UUID except) {
+        for (StorageNetwork other : NetworkSavedData.get(server).all()) {
+            if (other.id().equals(except)) {
+                continue;
+            }
+            if (other.name().equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void setColor(ServerPlayer player, StorageNetwork network, C2STerminalPayload payload) {
+        // 色変更はオーナーだけ
+        if (!network.owner().equals(player.getUUID())) {
+            return;
+        }
+        network.setColor(payload.intValue());
+        NetworkSavedData.get(player.server).markDirty();
+        NetworkOverlayService.syncAll(player.server);
     }
 
     private static int stackSize(ItemStackKey key) {
@@ -424,7 +463,8 @@ public final class ServerPayloadHandler {
                 new ArrayList<>(network.connections()),
                 new ArrayList<>(network.patterns()),
                 snapshot.stats.copy(),
-                ""
+                "",
+                network.color()
         );
         PacketDistributor.sendToPlayer(player, payload);
     }

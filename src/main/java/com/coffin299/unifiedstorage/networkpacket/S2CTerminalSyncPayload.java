@@ -32,7 +32,8 @@ public record S2CTerminalSyncPayload(
         List<UUID> connections,
         List<CraftingPattern> patterns,
         NetworkStats stats,
-        String missingCraft
+        String missingCraft,
+        int color
 ) implements CustomPacketPayload {
     public static final Type<S2CTerminalSyncPayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(UnifiedStorage.MOD_ID, "terminal_sync")
@@ -84,6 +85,8 @@ public record S2CTerminalSyncPayload(
         buf.writeVarInt(payload.stats.freeSlots);
         buf.writeVarInt(payload.stats.connections);
         buf.writeUtf(payload.missingCraft == null ? "" : payload.missingCraft);
+        // ネットワーク識別色
+        buf.writeInt(payload.color);
     }
 
     private static S2CTerminalSyncPayload read(RegistryFriendlyByteBuf buf) {
@@ -133,9 +136,10 @@ public record S2CTerminalSyncPayload(
         stats.freeSlots = buf.readVarInt();
         stats.connections = buf.readVarInt();
         String missing = buf.readUtf();
+        int color = buf.readInt();
         return new S2CTerminalSyncPayload(
                 networkId, name, pub, owner, page, pageCount, storageCount, itemCount,
-                entries, storages, connections, patterns, stats, missing
+                entries, storages, connections, patterns, stats, missing, color
         );
     }
 

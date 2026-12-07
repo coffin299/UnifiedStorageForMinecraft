@@ -24,9 +24,22 @@ import org.lwjgl.glfw.GLFW;
  */
 public class StorageTerminalScreen extends AbstractContainerScreen<StorageTerminalMenu> {
     private EditBox search;
+    private EditBox nameBox;
+    private Button renameButton;
+    private Button sortButton;
+    private Button filterButton;
     private Button savePatternButton;
     // 倉庫タブ用のローカルスクロール行
     private int storageScroll;
+    // ボタン表示用の現在ソートと表示切替
+    private SortMode sortMode = SortMode.NAME_ASC;
+    private ViewFilter viewFilter = ViewFilter.ALL;
+    // ネットワーク色の見本
+    private static final int[] COLOR_PRESETS = {
+            0xE05050, 0xE09040, 0xE0D050, 0x80D050,
+            0x40C070, 0x40C0C0, 0x4090E0, 0x7050E0,
+            0xC050C0, 0xE070A0, 0xE8E8E8, 0x808890
+    };
 
     public StorageTerminalScreen(StorageTerminalMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -46,15 +59,20 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
     @Override
     protected void init() {
         super.init();
-        this.search = new EditBox(this.font, this.leftPos + 8, this.topPos + 20, 96, 14, Component.translatable("gui.unifiedstorage.search"));
+        this.search = new EditBox(this.font, this.leftPos + 8, this.topPos + 20, 70, 14, Component.translatable("gui.unifiedstorage.search"));
+        this.search.setHint(Component.translatable("gui.unifiedstorage.search"));
         this.search.setResponder(value -> send(TerminalAction.SET_SEARCH, 0, 0, value, null));
         this.addRenderableWidget(this.search);
-        this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.sort"), b ->
-                send(TerminalAction.SET_SORT, 0, currentSort().next().ordinal(), "", null)
-        ).bounds(this.leftPos + 108, this.topPos + 18, 36, 16).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.filter"), b ->
-                send(TerminalAction.SET_VIEW_FILTER, 0, currentFilter().next().ordinal(), "", null)
-        ).bounds(this.leftPos + 146, this.topPos + 18, 40, 16).build());
+        this.sortButton = this.addRenderableWidget(Button.builder(sortLabel(), b -> {
+            this.sortMode = this.sortMode.next();
+            b.setMessage(sortLabel());
+            send(TerminalAction.SET_SORT, 0, this.sortMode.ordinal(), "", null);
+        }).bounds(this.leftPos + 80, this.topPos + 18, 54, 16).build());
+        this.filterButton = this.addRenderableWidget(Button.builder(filterLabel(), b -> {
+            this.viewFilter = this.viewFilter.next();
+            b.setMessage(filterLabel());
+            send(TerminalAction.SET_VIEW_FILTER, 0, this.viewFilter.ordinal(), "", null);
+        }).bounds(this.leftPos + 136, this.topPos + 18, 50, 16).build());
         this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.tab.storage"), b -> ClientTerminalState.setTab(1))
                 .bounds(this.leftPos + 8, this.topPos + 2, 44, 16).build());
         this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.tab.network"), b -> ClientTerminalState.setTab(2))
@@ -64,6 +82,13 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         this.savePatternButton = this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.save_pattern"), b ->
                 send(TerminalAction.SAVE_PATTERN, 0, 0, "", null)
         ).bounds(this.leftPos + ControllerGuiLayout.PATTERN_X, this.topPos + ControllerGuiLayout.PATTERN_BUTTON_Y, 82, 16).build());
+        this.nameBox = new EditBox(this.font, this.leftPos + 8, this.topPos + 42, 118, 14, Component.translatable("gui.unifiedstorage.name"));
+        this.nameBox.setMaxLength(32);
+        this.nameBox.setHint(Component.translatable("gui.unifiedstorage.name"));
+        this.addRenderableWidget(this.nameBox);
+        this.renameButton = this.addRenderableWidget(Button.builder(Component.translatable("gui.unifiedstorage.rename"), b ->
+                send(TerminalAction.RENAME, 0, 0, this.nameBox.getValue(), null)
+        ).bounds(this.leftPos + 128, this.topPos + 40, 58, 16).build());
         // 開いた直後は一覧と作業台を出す
         ClientTerminalState.setTab(0);
         send(TerminalAction.REQUEST_SYNC, 0, 0, "", null);
@@ -139,15 +164,27 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         if (this.savePatternButton != null) {
             this.savePatternButton.visible = ClientTerminalState.tab() == 0;
         }
+        boolean networkTab = ClientTerminalState.tab() == 2;
+        if (this.nameBox != null) {
+            this.nameBox.visible = networkTab;
+            // 入力中でなければ、同期された名前を入れる
+            if (networkTab && !this.nameBox.isFocused() && !this.nameBox.getValue().equals(sync.networkName())) {
+                this.nameBox.setValue(sync.networkName());
+            }
+        }
+        if (this.renameButton != null) {
+            this.renameButton.visible = networkTab;
+        }
         if (ClientTerminalState.tab() == 0) {
             renderItems(graphics, sync, mouseX, mouseY);
             renderPatterns(graphics, sync);
         } else if (ClientTerminalState.tab() == 1) {
             renderStorages(graphics, sync);
         } else {
-            renderNetwork(graphics, sync);
+            renderNetwork(graphics, sync, mouseX, mouseY);
         }
-        this.renderTooltip(graphics, mouseX, mouseY);
+        // アイテム描画の後に説明を出し、GUI の下へ潜らせない
+        this.renderFrontTooltip(graphics, mouseX, mouseY);
     }
 
     private void renderItems(GuiGraphics graphics, S2CTerminalSyncPayload sync, int mouseX, int mouseY) {
@@ -164,12 +201,42 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
             graphics.renderItem(stack, x, y);
             graphics.renderItemDecorations(this.font, stack, x, y, "");
             drawSmallCount(graphics, x, y, entry.count());
-            if (mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16 && mouseY >= gridTop && mouseY < gridBottom) {
-                graphics.renderTooltip(this.font, stack, mouseX, mouseY);
-            }
         }
         graphics.disableScissor();
         drawScrollbar(graphics, sync.page(), sync.pageCount(), ControllerGuiLayout.ROWS);
+    }
+
+    /**
+     * 一覧・スロットの説明を GUI より手前へ出す。
+     */
+    public void renderFrontTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        graphics.pose().pushPose();
+        // JEI などの後描画より手前にするため Z を上げる
+        graphics.pose().translate(0.0F, 0.0F, 400.0F);
+        this.renderTooltip(graphics, mouseX, mouseY);
+        ItemStack hovered = hoveredVirtualStack(mouseX, mouseY);
+        if (!hovered.isEmpty()) {
+            graphics.renderTooltip(this.font, hovered, mouseX, mouseY);
+        }
+        graphics.pose().popPose();
+    }
+
+    private ItemStack hoveredVirtualStack(int mouseX, int mouseY) {
+        S2CTerminalSyncPayload sync = ClientTerminalState.last();
+        if (sync == null || ClientTerminalState.tab() != 0) {
+            return ItemStack.EMPTY;
+        }
+        int gridTop = this.topPos + ControllerGuiLayout.ITEM_Y;
+        int gridBottom = gridTop + ControllerGuiLayout.ROWS * 18;
+        for (int i = 0; i < sync.entries().size(); i++) {
+            int x = this.leftPos + ControllerGuiLayout.ITEM_X + (i % ControllerGuiLayout.COLS) * 18;
+            int y = gridTop + (i / ControllerGuiLayout.COLS) * 18;
+            if (mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16 && mouseY >= gridTop && mouseY < gridBottom) {
+                S2CTerminalSyncPayload.SyncedEntry entry = sync.entries().get(i);
+                return entry.key().toStack((int) Math.min(Integer.MAX_VALUE, entry.count()));
+            }
+        }
+        return ItemStack.EMPTY;
     }
 
     private void renderStorages(GuiGraphics graphics, S2CTerminalSyncPayload sync) {
@@ -183,20 +250,68 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
                 break;
             }
             S2CTerminalSyncPayload.SyncedStorage storage = sync.storages().get(index);
-            String line = storage.dimension + " " + storage.pos.toShortString() + " P" + storage.priority + " " + storage.status;
+            String line = Component.translatable(
+                    "gui.unifiedstorage.storage_line",
+                    storage.pos.toShortString(),
+                    storage.priority,
+                    statusText(storage.status)
+            ).getString();
             graphics.drawString(this.font, line, this.leftPos + 8, y, 0xFFFFFF, false);
             y += 10;
         }
         drawScrollbar(graphics, this.storageScroll, Math.max(visible, sync.storages().size()), visible);
     }
 
-    private void renderNetwork(GuiGraphics graphics, S2CTerminalSyncPayload sync) {
-        graphics.drawString(this.font, "Owner: " + sync.ownerName(), this.leftPos + 8, this.topPos + 42, 0xFFFFFF, false);
-        graphics.drawString(this.font, "Public: " + sync.publiclyAccessible(), this.leftPos + 8, this.topPos + 54, 0xFFFFFF, false);
-        graphics.drawString(this.font, "Loaded: " + sync.stats().loadedStorages + "/" + sync.stats().registeredStorages, this.leftPos + 8, this.topPos + 66, 0xFFFFFF, false);
-        graphics.drawString(this.font, "Items: " + sync.stats().totalItems, this.leftPos + 8, this.topPos + 78, 0xFFFFFF, false);
-        graphics.drawString(this.font, "Slots: " + sync.stats().usedSlots + "/" + sync.stats().totalSlots, this.leftPos + 8, this.topPos + 90, 0xFFFFFF, false);
-        graphics.drawString(this.font, "Links: " + sync.connections().size(), this.leftPos + 8, this.topPos + 102, 0xFFFFFF, false);
+    private void renderNetwork(GuiGraphics graphics, S2CTerminalSyncPayload sync, int mouseX, int mouseY) {
+        graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.name_hint"), this.leftPos + 8, this.topPos + 58, 0xA0A0A0, false);
+        graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.owner", sync.ownerName()), this.leftPos + 8, this.topPos + 72, 0xFFFFFF, false);
+        graphics.drawString(
+                this.font,
+                Component.translatable(sync.publiclyAccessible() ? "gui.unifiedstorage.public_on" : "gui.unifiedstorage.public_off"),
+                this.leftPos + 8,
+                this.topPos + 84,
+                0xFFFFFF,
+                false
+        );
+        graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.public_hint"), this.leftPos + 8, this.topPos + 96, 0xA0A0A0, false);
+        graphics.drawString(
+                this.font,
+                Component.translatable("gui.unifiedstorage.loaded", sync.stats().loadedStorages, sync.stats().registeredStorages),
+                this.leftPos + 8,
+                this.topPos + 110,
+                0xFFFFFF,
+                false
+        );
+        graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.item_total", sync.stats().totalItems), this.leftPos + 8, this.topPos + 122, 0xFFFFFF, false);
+        graphics.drawString(
+                this.font,
+                Component.translatable("gui.unifiedstorage.slot_total", sync.stats().usedSlots, sync.stats().totalSlots),
+                this.leftPos + 8,
+                this.topPos + 134,
+                0xFFFFFF,
+                false
+        );
+        graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.links", sync.connections().size()), this.leftPos + 8, this.topPos + 146, 0xFFFFFF, false);
+        graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.link_hint"), this.leftPos + 8, this.topPos + 158, 0xA0A0A0, false);
+        graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.color"), this.leftPos + 8, this.topPos + 174, 0xFFFFFF, false);
+        graphics.fill(this.leftPos + 70, this.topPos + 172, this.leftPos + 86, this.topPos + 186, 0xFF000000 | sync.color());
+        graphics.drawString(this.font, Component.translatable("gui.unifiedstorage.color_hint"), this.leftPos + 90, this.topPos + 174, 0xA0A0A0, false);
+        for (int i = 0; i < COLOR_PRESETS.length; i++) {
+            int x = this.leftPos + 8 + (i % 6) * 18;
+            int y = this.topPos + 190 + (i / 6) * 18;
+            graphics.fill(x, y, x + 16, y + 16, 0xFF000000 | COLOR_PRESETS[i]);
+            if (sync.color() == COLOR_PRESETS[i]) {
+                graphics.fill(x, y, x + 16, y + 1, 0xFFFFFFFF);
+                graphics.fill(x, y + 15, x + 16, y + 16, 0xFFFFFFFF);
+            }
+        }
+        if (mouseX >= this.leftPos + 8 && mouseX < this.leftPos + 8 + 6 * 18 && mouseY >= this.topPos + 190 && mouseY < this.topPos + 226) {
+            graphics.renderTooltip(this.font, Component.translatable("gui.unifiedstorage.color_hint"), mouseX, mouseY);
+        }
+    }
+
+    private static String statusText(com.coffin299.unifiedstorage.storage.StorageStatus status) {
+        return Component.translatable("gui.unifiedstorage.status." + status.name().toLowerCase()).getString();
     }
 
     private void renderPatterns(GuiGraphics graphics, S2CTerminalSyncPayload sync) {
@@ -261,13 +376,21 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
                 y += 10;
             }
         } else if (ClientTerminalState.tab() == 2) {
-            if (mouseY >= this.topPos + 54 && mouseY < this.topPos + 64) {
+            if (mouseY >= this.topPos + 84 && mouseY < this.topPos + 106) {
                 send(TerminalAction.TOGGLE_PUBLIC, 0, 0, "", null);
                 return true;
             }
-            if (mouseY >= this.topPos + 102 && mouseY < this.topPos + 112) {
+            if (mouseY >= this.topPos + 146 && mouseY < this.topPos + 168) {
                 send(TerminalAction.DISCONNECT, 0, 0, "", null);
                 return true;
+            }
+            for (int i = 0; i < COLOR_PRESETS.length; i++) {
+                int x = this.leftPos + 8 + (i % 6) * 18;
+                int y = this.topPos + 190 + (i / 6) * 18;
+                if (mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16) {
+                    send(TerminalAction.SET_COLOR, 0, COLOR_PRESETS[i], "", null);
+                    return true;
+                }
             }
         }
         if (sync != null && ClientTerminalState.tab() == 0) {
@@ -322,6 +445,13 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         if (this.search.isFocused() && keyCode != GLFW.GLFW_KEY_ESCAPE) {
             return this.search.keyPressed(keyCode, scanCode, modifiers);
         }
+        if (this.nameBox != null && this.nameBox.isFocused() && keyCode != GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == GLFW.GLFW_KEY_ENTER) {
+                send(TerminalAction.RENAME, 0, 0, this.nameBox.getValue(), null);
+                return true;
+            }
+            return this.nameBox.keyPressed(keyCode, scanCode, modifiers);
+        }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
@@ -356,11 +486,11 @@ public class StorageTerminalScreen extends AbstractContainerScreen<StorageTermin
         graphics.pose().popPose();
     }
 
-    private SortMode currentSort() {
-        return SortMode.NAME_ASC;
+    private Component sortLabel() {
+        return Component.translatable("gui.unifiedstorage.sort." + this.sortMode.name().toLowerCase());
     }
 
-    private ViewFilter currentFilter() {
-        return ViewFilter.ALL;
+    private Component filterLabel() {
+        return Component.translatable("gui.unifiedstorage.filter." + this.viewFilter.name().toLowerCase());
     }
 }
