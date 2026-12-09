@@ -26,5 +26,6 @@ public enum TerminalAction {
     SET_INTERFACE,
     REQUEST_SYNC,
     SET_COLOR,
-    SET_ROWS
+    SET_ROWS,
+    EMI_FILL
 }

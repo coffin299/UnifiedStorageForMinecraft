@@ -7,6 +7,7 @@ import com.coffin299.unifiedstorage.block.StorageControllerBlock;
 import com.coffin299.unifiedstorage.block.StorageInterfaceBlock;
 import com.coffin299.unifiedstorage.block.StorageTerminalBlock;
 import com.coffin299.unifiedstorage.block.UnifiedChestMusicBlock;
+import com.coffin299.unifiedstorage.block.NetworkChestBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
@@ -50,6 +51,8 @@ public final class ModBlocks {
             "unified_chest_music",
             () -> new UnifiedChestMusicBlock(machineProperties())
     );
+    public static final DeferredBlock<NetworkChestBlock> NETWORK_IMPORT_CHEST = BLOCKS.register("network_import_chest", () -> new NetworkChestBlock(machineProperties()));
+    public static final DeferredBlock<NetworkChestBlock> NETWORK_EXPORT_CHEST = BLOCKS.register("network_export_chest", () -> new NetworkChestBlock(machineProperties()));
 
     private ModBlocks() {
     }

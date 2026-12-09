@@ -25,7 +25,10 @@ public final class ModCreativeTabs {
                         // 操作は Controller と Linker に集約する
                         output.accept(ModItems.STORAGE_CONTROLLER.get());
                         output.accept(ModItems.STORAGE_LINKER.get());
+                        output.accept(ModItems.PORTABLE_TERMINAL.get());
                         output.accept(ModItems.UNIFIED_CHEST_MUSIC.get());
+                        output.accept(ModItems.NETWORK_IMPORT_CHEST.get());
+                        output.accept(ModItems.NETWORK_EXPORT_CHEST.get());
                     })
                     .build()
     );

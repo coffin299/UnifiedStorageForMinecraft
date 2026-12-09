@@ -11,6 +11,7 @@ import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.HashMap;
 
 /**
  * RecipeManager を使ったクラフト実行。ハードコードしない。
@@ -147,6 +149,113 @@ public final class CraftingService {
         }
         return result;
     }
+
+    /** Fill EMI's 3x3 grid from network and player inventory ingredients for a vanilla crafting recipe. */
+    public static boolean fillFromEmiRecipe(ServerLevel level, StorageNetwork network, String recipeId,
+                                            TransientCraftingContainer grid, Player player) {
+        net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.tryParse(recipeId);
+        if (id == null) return false;
+        RecipeHolder<CraftingRecipe> holder = level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING).stream()
+                .filter(candidate -> candidate.id().equals(id)).findFirst().orElse(null);
+        if (holder == null) return false;
+
+        NetworkTransferService transfer = NetworkRuntime.transfer();
+        // EMI replaces the current recipe grid. Return old ingredients first so they remain available.
+        for (int slot = 0; slot < grid.getContainerSize(); slot++) {
+            ItemStack old = grid.getItem(slot).copy();
+            if (old.isEmpty()) continue;
+            grid.setItem(slot, ItemStack.EMPTY);
+            ItemStack leftover = transfer.insert(level.getServer(), network.id(), old);
+            if (!leftover.isEmpty()) player.getInventory().placeItemBackInInventory(leftover);
+        }
+
+        var snapshot = NetworkRuntime.cache().getOrRebuild(level.getServer(), network.id(), true);
+        FillPlan plan = planEmiFill(level, holder.value(), snapshot.entries, player);
+        if (plan == null) return false;
+
+        List<ItemStack> withdrawn = new ArrayList<>();
+        for (Map.Entry<ItemStackKey, Integer> entry : plan.networkItems.entrySet()) {
+            ItemStack taken = transfer.extract(level.getServer(), network.id(), entry.getKey(), entry.getValue());
+            if (taken.getCount() != entry.getValue()) {
+                if (!taken.isEmpty()) withdrawn.add(taken);
+                for (ItemStack previous : withdrawn) {
+                    ItemStack leftover = transfer.insert(level.getServer(), network.id(), previous);
+                    if (!leftover.isEmpty()) player.getInventory().placeItemBackInInventory(leftover);
+                }
+                return false;
+            }
+            withdrawn.add(taken);
+        }
+        for (Map.Entry<Integer, Integer> entry : plan.inventoryItems.entrySet()) {
+            ItemStack stack = player.getInventory().getItem(entry.getKey());
+            if (stack.getCount() < entry.getValue()) {
+                // Inventory changed unexpectedly; restore network withdrawals and stop.
+                for (ItemStack previous : withdrawn) {
+                    ItemStack leftover = transfer.insert(level.getServer(), network.id(), previous);
+                    if (!leftover.isEmpty()) player.getInventory().placeItemBackInInventory(leftover);
+                }
+                return false;
+            }
+            stack.shrink(entry.getValue());
+            if (stack.isEmpty()) player.getInventory().setItem(entry.getKey(), ItemStack.EMPTY);
+        }
+        player.getInventory().setChanged();
+        for (int slot = 0; slot < 9; slot++) grid.setItem(slot, plan.input.getItem(slot).copy());
+        return true;
+    }
+
+    private static FillPlan planEmiFill(ServerLevel level, CraftingRecipe recipe,
+                                        List<com.coffin299.unifiedstorage.storage.VirtualInventoryEntry> stock,
+                                        Player player) {
+        List<Ingredient> ingredients = recipe.getIngredients();
+        if (ingredients.size() > 9) return null;
+        for (int width = 1; width <= 3; width++) {
+            int height = (ingredients.size() + width - 1) / width;
+            if (height > 3) continue;
+            List<ItemStack> grid = new ArrayList<>(java.util.Collections.nCopies(9, ItemStack.EMPTY));
+            Map<ItemStackKey, Integer> networkItems = new LinkedHashMap<>();
+            Map<Integer, Integer> inventoryItems = new LinkedHashMap<>();
+            Map<ItemStackKey, Long> networkUsed = new HashMap<>();
+            int[] inventoryUsed = new int[player.getInventory().items.size()];
+            boolean possible = true;
+            for (int i = 0; i < ingredients.size(); i++) {
+                Ingredient ingredient = ingredients.get(i);
+                if (ingredient.isEmpty()) continue;
+                ItemStack chosen = ItemStack.EMPTY;
+                for (var entry : stock) {
+                    ItemStack prototype = entry.key().prototype();
+                    long used = networkUsed.getOrDefault(entry.key(), 0L);
+                    if (entry.count() > used && ingredient.test(prototype)) {
+                        chosen = prototype.copyWithCount(1);
+                        networkUsed.put(entry.key(), used + 1);
+                        networkItems.merge(entry.key(), 1, Integer::sum);
+                        break;
+                    }
+                }
+                if (chosen.isEmpty()) {
+                    for (int slot = 0; slot < player.getInventory().items.size(); slot++) {
+                        ItemStack candidate = player.getInventory().getItem(slot);
+                        if (candidate.isEmpty() || candidate.getCount() <= inventoryUsed[slot] || !ingredient.test(candidate)) continue;
+                        chosen = candidate.copyWithCount(1);
+                        inventoryUsed[slot]++;
+                        inventoryItems.put(slot, inventoryUsed[slot]);
+                        break;
+                    }
+                }
+                if (chosen.isEmpty()) { possible = false; break; }
+                int x = i % width;
+                int y = i / width;
+                grid.set(x + y * 3, chosen);
+            }
+            if (!possible) continue;
+            CraftingInput input = CraftingInput.of(3, 3, grid);
+            if (recipe.matches(input, level)) return new FillPlan(input, networkItems, inventoryItems);
+        }
+        return null;
+    }
+
+    private record FillPlan(CraftingInput input, Map<ItemStackKey, Integer> networkItems,
+                            Map<Integer, Integer> inventoryItems) { }
 
     public static CraftingPattern createPattern(ServerLevel level, TransientCraftingContainer grid, String name) {
         CraftingInput input = grid.asCraftInput();

@@ -233,8 +233,20 @@ public class StorageTerminalMenu extends AbstractContainerMenu {
         boolean near = AbstractContainerMenu.stillValid(this.access, player, ModBlocks.STORAGE_CONTROLLER.get())
                 || AbstractContainerMenu.stillValid(this.access, player, ModBlocks.STORAGE_TERMINAL.get())
                 || AbstractContainerMenu.stillValid(this.access, player, ModBlocks.CRAFTING_TERMINAL.get());
-        if (!near || !(player instanceof ServerPlayer serverPlayer)) {
+        if (!(player instanceof ServerPlayer serverPlayer)) {
             return near;
+        }
+        if (!near) {
+            boolean portable = false;
+            for (ItemStack stack : player.getInventory().items) {
+                if (stack.is(com.coffin299.unifiedstorage.registry.ModItems.PORTABLE_TERMINAL.get())
+                        && this.networkId.equals(stack.get(com.coffin299.unifiedstorage.registry.ModDataComponents.PORTABLE_NETWORK.get()))) portable = true;
+            }
+            for (ItemStack stack : player.getInventory().offhand) {
+                if (stack.is(com.coffin299.unifiedstorage.registry.ModItems.PORTABLE_TERMINAL.get())
+                        && this.networkId.equals(stack.get(com.coffin299.unifiedstorage.registry.ModDataComponents.PORTABLE_NETWORK.get()))) portable = true;
+            }
+            if (!portable) return false;
         }
         StorageNetwork network = NetworkLookup.get(serverPlayer.server, this.networkId);
         return network != null && network.canAccess(player.getUUID());

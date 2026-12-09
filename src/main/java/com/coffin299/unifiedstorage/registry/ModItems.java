@@ -3,6 +3,7 @@ package com.coffin299.unifiedstorage.registry;
 import com.coffin299.unifiedstorage.UnifiedStorage;
 import com.coffin299.unifiedstorage.item.NetworkMusicDiscItem;
 import com.coffin299.unifiedstorage.item.StorageLinkerItem;
+import com.coffin299.unifiedstorage.item.PortableTerminalItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -39,6 +40,8 @@ public final class ModItems {
             "unified_chest_music",
             ModBlocks.UNIFIED_CHEST_MUSIC
     );
+    public static final DeferredItem<BlockItem> NETWORK_IMPORT_CHEST = ITEMS.registerSimpleBlockItem("network_import_chest", ModBlocks.NETWORK_IMPORT_CHEST);
+    public static final DeferredItem<BlockItem> NETWORK_EXPORT_CHEST = ITEMS.registerSimpleBlockItem("network_export_chest", ModBlocks.NETWORK_EXPORT_CHEST);
     // 登録用 Linker。スタック不可
     public static final DeferredItem<StorageLinkerItem> STORAGE_LINKER = ITEMS.register(
             "storage_linker",
@@ -48,6 +51,9 @@ public final class ModItems {
     public static final DeferredItem<NetworkMusicDiscItem> NETWORK_MUSIC_DISC = ITEMS.register(
             "network_music_disc",
             () -> new NetworkMusicDiscItem(new Item.Properties().stacksTo(1))
+    );
+    public static final DeferredItem<PortableTerminalItem> PORTABLE_TERMINAL = ITEMS.register(
+            "portable_terminal", () -> new PortableTerminalItem(new Item.Properties())
     );
 
     private ModItems() {

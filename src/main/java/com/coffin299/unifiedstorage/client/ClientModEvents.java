@@ -21,5 +21,6 @@ public final class ClientModEvents {
         event.register(ModMenus.CRAFTING_TERMINAL.get(), CraftingTerminalScreen::new);
         event.register(ModMenus.STORAGE_INTERFACE.get(), StorageInterfaceScreen::new);
         event.register(ModMenus.UNIFIED_CHEST_MUSIC.get(), UnifiedChestMusicScreen::new);
+        event.register(ModMenus.NETWORK_EXPORT_CHEST.get(), NetworkExportScreen::new);
     }
 }

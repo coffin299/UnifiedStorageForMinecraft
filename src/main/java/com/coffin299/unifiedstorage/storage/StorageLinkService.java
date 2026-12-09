@@ -2,6 +2,7 @@ package com.coffin299.unifiedstorage.storage;
 
 import com.coffin299.unifiedstorage.data.NetworkSavedData;
 import com.coffin299.unifiedstorage.network.NetworkOverlayService;
+import com.coffin299.unifiedstorage.network.NetworkGraph;
 import com.coffin299.unifiedstorage.network.NetworkRuntime;
 import com.coffin299.unifiedstorage.network.StorageNetwork;
 import com.coffin299.unifiedstorage.network.StorageRecord;
@@ -72,8 +73,14 @@ public final class StorageLinkService {
         if (record == null) {
             return false;
         }
-        // GUI 解除はこのネットワークの、同じ箱の登録だけ外す
-        boolean removed = unlinkFromNetwork(level, network, coverageOf(level, record.pos()));
+        // 同一所有者・同一名で論理統合されているネットワークも一括で解除する
+        Set<BlockPos> coverage = coverageOf(level, record.pos());
+        boolean removed = false;
+        for (StorageNetwork member : NetworkSavedData.get(level.getServer()).all()) {
+            if (NetworkGraph.sameIdentity(network, member)) {
+                removed |= unlinkFromNetwork(level, member, coverage);
+            }
+        }
         if (removed) {
             NetworkOverlayService.syncAll(level.getServer());
         }

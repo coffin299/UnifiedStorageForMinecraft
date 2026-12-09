@@ -41,6 +41,12 @@ public final class NetworkGraph {
             if (network == null) {
                 continue;
             }
+            // 同じ所有者が同じ名前を付けたネットワークは論理的に統合する。
+            for (StorageNetwork candidate : data.all()) {
+                if (sameIdentity(network, candidate) && !visited.contains(candidate.id())) {
+                    stack.push(candidate.id());
+                }
+            }
             for (UUID next : network.connections()) {
                 if (!visited.contains(next)) {
                     stack.push(next);
@@ -48,6 +54,34 @@ public final class NetworkGraph {
             }
         }
         return visited;
+    }
+
+    public static boolean sameIdentity(StorageNetwork left, StorageNetwork right) {
+        return left != null && right != null && (left.id().equals(right.id())
+                || (left.owner().equals(right.owner()) && left.name().equalsIgnoreCase(right.name())));
+    }
+
+    /** Transfer a controller's saved data to another member before that controller is removed. */
+    public static void absorb(NetworkSavedData data, StorageNetwork target, StorageNetwork source) {
+        source.storages().forEach(target.storages()::putIfAbsent);
+        source.terminals().forEach(target.terminals()::putIfAbsent);
+        source.interfaces().forEach(target.interfaces()::putIfAbsent);
+        source.bridges().forEach(target.bridges()::putIfAbsent);
+        for (var pattern : source.patterns()) {
+            boolean exists = target.patterns().stream().anyMatch(existing -> existing.recipeId().equals(pattern.recipeId())
+                    && existing.name().equalsIgnoreCase(pattern.name()));
+            if (!exists) target.patterns().add(pattern);
+        }
+        for (UUID otherId : new ArrayList<>(source.connections())) {
+            if (otherId.equals(target.id())) continue;
+            StorageNetwork other = data.get(otherId);
+            if (other != null && !other.connections().contains(target.id())) other.connections().add(target.id());
+            if (!target.connections().contains(otherId)) target.connections().add(otherId);
+            if (other != null) other.connections().remove(source.id());
+        }
+        target.connections().remove(source.id());
+        data.remove(source.id());
+        data.markDirty();
     }
 
     /**

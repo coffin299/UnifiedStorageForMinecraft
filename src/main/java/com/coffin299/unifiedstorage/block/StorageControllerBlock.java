@@ -162,6 +162,16 @@ public class StorageControllerBlock extends BaseEntityBlock {
             StorageNetwork network = NetworkLookup.findByController(serverLevel.getServer(), serverLevel.dimension().location(), pos);
             if (network != null) {
                 NetworkSavedData data = NetworkSavedData.get(serverLevel.getServer());
+                StorageNetwork mergedInto = data.all().stream()
+                        .filter(candidate -> !candidate.id().equals(network.id()) && NetworkGraph.sameIdentity(network, candidate))
+                        .findFirst().orElse(null);
+                if (mergedInto != null) {
+                    NetworkGraph.absorb(data, mergedInto, network);
+                    NetworkRuntime.cache().markAllDirty();
+                    NetworkOverlayService.syncAll(serverLevel.getServer());
+                    super.onRemove(state, level, pos, newState, movedByPiston);
+                    return;
+                }
                 for (UUID other : new ArrayList<>(network.connections())) {
                     NetworkGraph.disconnect(data, network.id(), other);
                 }

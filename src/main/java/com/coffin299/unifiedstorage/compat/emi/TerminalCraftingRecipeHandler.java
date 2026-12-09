@@ -1,11 +1,22 @@
 package com.coffin299.unifiedstorage.compat.emi;
 
 import dev.emi.emi.api.recipe.EmiCraftingRecipe;
+import dev.emi.emi.api.recipe.EmiPlayerInventory;
 import dev.emi.emi.api.recipe.EmiRecipe;
+import dev.emi.emi.api.recipe.handler.EmiCraftContext;
 import dev.emi.emi.api.recipe.VanillaEmiRecipeCategories;
 import dev.emi.emi.api.recipe.handler.StandardRecipeHandler;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.network.PacketDistributor;
+import com.coffin299.unifiedstorage.client.ClientTerminalState;
+import com.coffin299.unifiedstorage.menu.CraftingTerminalMenu;
+import com.coffin299.unifiedstorage.menu.StorageTerminalMenu;
+import com.coffin299.unifiedstorage.networkpacket.C2STerminalPayload;
+import com.coffin299.unifiedstorage.networkpacket.TerminalAction;
+import dev.emi.emi.api.stack.EmiStack;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -56,5 +67,57 @@ public final class TerminalCraftingRecipeHandler<T extends AbstractContainerMenu
             return crafting.canFit(3, 3);
         }
         return true;
+    }
+
+    @Override
+    public EmiPlayerInventory getInventory(AbstractContainerScreen<T> screen) {
+        List<EmiStack> stacks = new ArrayList<>();
+        for (Slot slot : getInputSources(screen.getMenu())) {
+            if (slot.hasItem()) stacks.add(EmiStack.of(slot.getItem().copy()));
+        }
+        ItemStack carried = screen.getMenu().getCarried();
+        if (!carried.isEmpty()) stacks.add(EmiStack.of(carried.copy()));
+        var sync = ClientTerminalState.last();
+        java.util.UUID menuNetwork = screen.getMenu() instanceof StorageTerminalMenu storageMenu ? storageMenu.networkId()
+                : screen.getMenu() instanceof CraftingTerminalMenu craftingMenu ? craftingMenu.networkId() : null;
+        if (sync != null && sync.networkId().equals(menuNetwork)) {
+            for (var entry : sync.entries()) {
+                long count = entry.count();
+                if (count <= 0) continue;
+                ItemStack stack = entry.key().prototype().copy();
+                stack.setCount((int) Math.min(Integer.MAX_VALUE, count));
+                stacks.add(EmiStack.of(stack));
+            }
+        }
+        return new EmiPlayerInventory(stacks);
+    }
+
+    @Override
+    public boolean canCraft(EmiRecipe recipe, EmiCraftContext<T> context) {
+        // Ingredients may come from the remote network and are not ordinary menu slots.
+        return supportsRecipe(recipe)
+                && (context.getScreenHandler() instanceof StorageTerminalMenu
+                || context.getScreenHandler() instanceof CraftingTerminalMenu);
+    }
+
+    @Override
+    public boolean craft(EmiRecipe recipe, EmiCraftContext<T> context) {
+        if (!canCraft(recipe, context)) return false;
+        T menu = context.getScreenHandler();
+        if (menu instanceof StorageTerminalMenu terminal) {
+            send(terminal.networkId(), terminal.pos(), recipe);
+            return true;
+        }
+        if (menu instanceof CraftingTerminalMenu terminal) {
+            send(terminal.networkId(), terminal.pos(), recipe);
+            return true;
+        }
+        return false;
+    }
+
+    private static void send(java.util.UUID networkId, net.minecraft.core.BlockPos pos, EmiRecipe recipe) {
+        PacketDistributor.sendToServer(new C2STerminalPayload(
+                TerminalAction.EMI_FILL, networkId, pos, 0, 0, recipe.getId().toString(), null, null
+        ));
     }
 }

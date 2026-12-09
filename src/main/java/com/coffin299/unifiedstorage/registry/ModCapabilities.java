@@ -23,5 +23,6 @@ public final class ModCapabilities {
                 ModBlockEntities.STORAGE_CONTROLLER.get(),
                 (blockEntity, side) -> blockEntity.getItemHandler()
         );
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.NETWORK_CHEST.get(), (blockEntity, side) -> blockEntity.itemHandler());
     }
 }

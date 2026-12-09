@@ -12,6 +12,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
  * ログインや次元移動時にオーバーレイを同期する。
@@ -86,6 +87,19 @@ public final class NetworkEvents {
         // コマンド置換など、破壊イベントを通らない消失も後から外す
         if (event.getLevel() instanceof ServerLevel level) {
             StorageLinkService.onBlockChanged(level, event.getPos());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        // Repair stale registrations from block changes that bypass BreakEvent/neighbor notifications.
+        if (event.getServer().getTickCount() % 20 != 0) {
+            return;
+        }
+        for (net.minecraft.server.level.ServerLevel level : event.getServer().getAllLevels()) {
+            if (StorageLinkService.dropMissingLoaded(level)) {
+                NetworkOverlayService.syncDimension(level);
+            }
         }
     }
 }

@@ -5,6 +5,7 @@ import com.coffin299.unifiedstorage.menu.CraftingTerminalMenu;
 import com.coffin299.unifiedstorage.menu.StorageInterfaceMenu;
 import com.coffin299.unifiedstorage.menu.StorageTerminalMenu;
 import com.coffin299.unifiedstorage.menu.UnifiedChestMusicMenu;
+import com.coffin299.unifiedstorage.menu.NetworkExportMenu;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.inventory.MenuType;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
@@ -29,6 +30,8 @@ public final class ModMenus {
 
     public static final DeferredHolder<MenuType<?>, MenuType<UnifiedChestMusicMenu>> UNIFIED_CHEST_MUSIC =
             MENUS.register("unified_chest_music", () -> IMenuTypeExtension.create(UnifiedChestMusicMenu::new));
+    public static final DeferredHolder<MenuType<?>, MenuType<NetworkExportMenu>> NETWORK_EXPORT_CHEST =
+            MENUS.register("network_export_chest", () -> IMenuTypeExtension.create(NetworkExportMenu::new));
 
     private ModMenus() {
     }

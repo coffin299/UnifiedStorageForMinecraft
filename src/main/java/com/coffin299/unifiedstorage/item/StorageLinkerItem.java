@@ -92,6 +92,29 @@ public class StorageLinkerItem extends Item {
             player.displayClientMessage(Component.translatable("message.unifiedstorage.linker.wrong_dimension"), true);
             return InteractionResult.FAIL;
         }
+        if (block instanceof com.coffin299.unifiedstorage.block.NetworkChestBlock) {
+            com.coffin299.unifiedstorage.network.DeviceRecord device = new com.coffin299.unifiedstorage.network.DeviceRecord(dimension, pos);
+            StorageNetwork existingDevice = NetworkLookup.findByInterface(level.getServer(), dimension, pos);
+            if (existingDevice != null && !existingDevice.id().equals(network.id())) {
+                player.displayClientMessage(Component.translatable("message.unifiedstorage.linker.device_already_linked"), true);
+                return InteractionResult.FAIL;
+            }
+            if (player.isShiftKeyDown()) {
+                if (network.interfaces().remove(device.identityKey()) == null) {
+                    player.displayClientMessage(Component.translatable("message.unifiedstorage.linker.not_storage"), true);
+                    return InteractionResult.FAIL;
+                }
+            } else {
+                network.interfaces().put(device.identityKey(), device);
+            }
+            com.coffin299.unifiedstorage.data.NetworkSavedData.get(level.getServer()).markDirty();
+            NetworkOverlayService.syncDimension(level);
+            player.displayClientMessage(Component.translatable(
+                    player.isShiftKeyDown() ? "message.unifiedstorage.linker.unlinked" : "message.unifiedstorage.linker.linked",
+                    block.getName()
+            ), true);
+            return InteractionResult.CONSUME;
+        }
         return toggleStorage(player, network, level, dimension, pos, face, player.isShiftKeyDown());
     }
 
@@ -117,6 +140,13 @@ public class StorageLinkerItem extends Item {
             // 権限のないネットワークは操作しない
             player.displayClientMessage(Component.translatable("message.unifiedstorage.denied"), true);
             return InteractionResult.FAIL;
+        }
+        if (data.selected() && data.networkId().isPresent()) {
+            StorageNetwork selected = NetworkLookup.get(level.getServer(), data.networkId().get());
+            if (selected != null && NetworkGraph.sameIdentity(selected, target)) {
+                player.displayClientMessage(Component.translatable("message.unifiedstorage.linker.same_network", target.name()), true);
+                return InteractionResult.CONSUME;
+            }
         }
         // 未選択、同じ Controller、または Shift なしは選択を切り替える
         if (!player.isShiftKeyDown()

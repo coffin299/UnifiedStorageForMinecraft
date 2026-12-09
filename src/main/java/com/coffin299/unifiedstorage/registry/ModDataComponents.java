@@ -32,6 +32,11 @@ public final class ModDataComponents {
                             .networkSynchronized(NetworkMusicDiscData.STREAM_CODEC)
             );
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<java.util.UUID>> PORTABLE_NETWORK =
+            COMPONENTS.registerComponentType("portable_network", builder -> builder
+                    .persistent(net.minecraft.core.UUIDUtil.CODEC)
+                    .networkSynchronized(net.minecraft.core.UUIDUtil.STREAM_CODEC));
+
     private ModDataComponents() {
     }
 }

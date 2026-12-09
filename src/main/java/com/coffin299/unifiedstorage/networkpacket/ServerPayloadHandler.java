@@ -60,7 +60,7 @@ public final class ServerPayloadHandler {
                 serverPlayer.displayClientMessage(Component.translatable("message.unifiedstorage.denied"), true);
                 return;
             }
-            if (!isNear(serverPlayer, payload.pos())) {
+            if (!isNear(serverPlayer, payload.pos()) && !hasPortableTerminal(serverPlayer, network.id())) {
                 return;
             }
             apply(serverPlayer, network, payload);
@@ -70,6 +70,18 @@ public final class ServerPayloadHandler {
 
     private static boolean isNear(ServerPlayer player, BlockPos pos) {
         return player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 64.0;
+    }
+
+    private static boolean hasPortableTerminal(ServerPlayer player, UUID networkId) {
+        for (ItemStack stack : player.getInventory().items) {
+            if (stack.is(com.coffin299.unifiedstorage.registry.ModItems.PORTABLE_TERMINAL.get())
+                    && networkId.equals(stack.get(com.coffin299.unifiedstorage.registry.ModDataComponents.PORTABLE_NETWORK.get()))) return true;
+        }
+        for (ItemStack stack : player.getInventory().offhand) {
+            if (stack.is(com.coffin299.unifiedstorage.registry.ModItems.PORTABLE_TERMINAL.get())
+                    && networkId.equals(stack.get(com.coffin299.unifiedstorage.registry.ModDataComponents.PORTABLE_NETWORK.get()))) return true;
+        }
+        return false;
     }
 
     private static ViewState viewOf(ServerPlayer player) {
@@ -107,11 +119,15 @@ public final class ServerPayloadHandler {
             case INSERT_SLOT -> insertSlot(player, network, payload.index());
             case INSERT_ALL -> insertAll(player, network);
             case UNLINK_STORAGE -> unlink(player, network, payload);
-            case SET_PRIORITY -> setPriority(network, payload);
+            case SET_PRIORITY -> setPriority(player.server, network, payload);
             case RENAME -> rename(player, network, payload);
             case TOGGLE_PUBLIC -> {
                 if (network.owner().equals(player.getUUID())) {
-                    network.setPubliclyAccessible(!network.publiclyAccessible());
+                    boolean accessible = !network.publiclyAccessible();
+                    for (UUID id : NetworkGraph.reachable(NetworkSavedData.get(player.server), network.id())) {
+                        StorageNetwork member = NetworkLookup.get(player.server, id);
+                        if (member != null && NetworkGraph.sameIdentity(network, member)) member.setPubliclyAccessible(accessible);
+                    }
                     NetworkSavedData.get(player.server).markDirty();
                     NetworkOverlayService.syncAll(player.server);
                 }
@@ -133,11 +149,31 @@ public final class ServerPayloadHandler {
                     NetworkSavedData.get(player.server).markDirty();
                 }
             }
-            case SET_STORAGE_FILTER -> setFilter(network, payload);
+            case SET_STORAGE_FILTER -> setFilter(player.server, network, payload);
             case SET_INTERFACE -> setInterface(player, payload);
             case SET_COLOR -> setColor(player, network, payload);
             case SET_ROWS -> view.rows = Math.max(2, Math.min(9, payload.intValue()));
+            case EMI_FILL -> fillEmiRecipe(player, network, payload);
         }
+    }
+
+    private static void fillEmiRecipe(ServerPlayer player, StorageNetwork network, C2STerminalPayload payload) {
+        net.minecraft.world.inventory.TransientCraftingContainer grid;
+        if (player.containerMenu instanceof StorageTerminalMenu menu
+                && menu.networkId().equals(network.id()) && menu.pos().equals(payload.pos())) {
+            grid = menu.craftSlots();
+        } else if (player.containerMenu instanceof CraftingTerminalMenu menu
+                && menu.networkId().equals(network.id()) && menu.pos().equals(payload.pos())) {
+            grid = menu.craftSlots();
+        } else {
+            return;
+        }
+        if (!CraftingService.fillFromEmiRecipe(player.serverLevel(), network, payload.text(), grid, player)) {
+            player.displayClientMessage(Component.translatable("message.unifiedstorage.craft.missing"), true);
+            return;
+        }
+        if (player.containerMenu instanceof StorageTerminalMenu menu) menu.slotsChanged(grid);
+        if (player.containerMenu instanceof CraftingTerminalMenu menu) menu.slotsChanged(grid);
     }
 
     private static void rename(ServerPlayer player, StorageNetwork network, C2STerminalPayload payload) {
@@ -151,28 +187,44 @@ public final class ServerPayloadHandler {
             player.displayClientMessage(Component.translatable("message.unifiedstorage.rename.invalid"), true);
             return;
         }
-        if (nameTaken(player.server, name, network.id())) {
+        List<StorageNetwork> sameName = NetworkSavedData.get(player.server).all().stream()
+                .filter(other -> !other.id().equals(network.id()) && other.name().equalsIgnoreCase(name))
+                .toList();
+        if (sameName.stream().anyMatch(other -> !other.owner().equals(network.owner()))) {
             player.displayClientMessage(Component.translatable("message.unifiedstorage.rename.taken", name), true);
             return;
         }
+        StorageNetwork identity = sameName.stream().findFirst().orElse(null);
         network.setName(name);
-        NetworkSavedData.get(player.server).markDirty();
-        // 登録済みストレージの表示名も新しいネットワーク名へ揃える
-        StorageNameService.applyNetwork(player.server, network);
-        NetworkOverlayService.syncAll(player.server);
-        player.displayClientMessage(Component.translatable("message.unifiedstorage.rename.ok", name), true);
-    }
-
-    private static boolean nameTaken(net.minecraft.server.MinecraftServer server, String name, UUID except) {
-        for (StorageNetwork other : NetworkSavedData.get(server).all()) {
-            if (other.id().equals(except)) {
-                continue;
-            }
-            if (other.name().equalsIgnoreCase(name)) {
-                return true;
+        if (identity != null) {
+            network.setColor(identity.color());
+            network.setPubliclyAccessible(identity.publiclyAccessible());
+        }
+        List<com.coffin299.unifiedstorage.crafting.CraftingPattern> mergedPatterns = new ArrayList<>();
+        for (StorageNetwork candidate : NetworkSavedData.get(player.server).all()) {
+            if (!candidate.owner().equals(network.owner()) || !candidate.name().equalsIgnoreCase(name)) continue;
+            for (var pattern : candidate.patterns()) {
+                boolean exists = mergedPatterns.stream().anyMatch(existing -> existing.recipeId().equals(pattern.recipeId())
+                        && existing.name().equalsIgnoreCase(pattern.name()));
+                if (!exists) mergedPatterns.add(pattern);
             }
         }
-        return false;
+        NetworkSavedData.get(player.server).markDirty();
+        // 同名で統合された全メンバーのストレージ表示名も揃える
+        for (UUID id : NetworkGraph.reachable(NetworkSavedData.get(player.server), network.id())) {
+            StorageNetwork member = NetworkLookup.get(player.server, id);
+            if (member == null || !NetworkGraph.sameIdentity(network, member)) continue;
+            if (identity != null) {
+                member.setColor(identity.color());
+                member.setPubliclyAccessible(identity.publiclyAccessible());
+            }
+            member.patterns().clear();
+            member.patterns().addAll(mergedPatterns);
+            StorageNameService.applyNetwork(player.server, member);
+        }
+        NetworkRuntime.cache().markAllDirty();
+        NetworkOverlayService.syncAll(player.server);
+        player.displayClientMessage(Component.translatable("message.unifiedstorage.rename.ok", name), true);
     }
 
     private static void setColor(ServerPlayer player, StorageNetwork network, C2STerminalPayload payload) {
@@ -182,7 +234,11 @@ public final class ServerPayloadHandler {
         }
         Integer parsed = NetworkColor.parseHex(payload.text());
         // HEX 文字列があればそれを優先し、なければ数値を使う
-        network.setColor(parsed != null ? parsed : payload.intValue());
+        int color = parsed != null ? parsed : payload.intValue();
+        for (UUID id : NetworkGraph.reachable(NetworkSavedData.get(player.server), network.id())) {
+            StorageNetwork member = NetworkLookup.get(player.server, id);
+            if (member != null && NetworkGraph.sameIdentity(network, member)) member.setColor(color);
+        }
         NetworkSavedData.get(player.server).markDirty();
         NetworkOverlayService.syncAll(player.server);
     }
@@ -251,7 +307,7 @@ public final class ServerPayloadHandler {
      */
     public static void insertFromMenu(ServerPlayer player, UUID networkId, BlockPos pos, int slot) {
         StorageNetwork network = NetworkLookup.get(player.server, networkId);
-        if (network == null || !network.canAccess(player.getUUID()) || !isNear(player, pos)) {
+        if (network == null || !network.canAccess(player.getUUID()) || (!isNear(player, pos) && !hasPortableTerminal(player, network.id()))) {
             return;
         }
         insertSlot(player, network, slot);
@@ -289,15 +345,22 @@ public final class ServerPayloadHandler {
         NetworkOverlayService.syncAll(player.server);
     }
 
-    private static void setPriority(StorageNetwork network, C2STerminalPayload payload) {
-        StorageRecord record = network.storages().get(payload.text());
-        if (record != null) {
-            record.setPriority(payload.intValue());
+    private static void setPriority(net.minecraft.server.MinecraftServer server, StorageNetwork network, C2STerminalPayload payload) {
+        for (StorageNetwork member : NetworkSavedData.get(server).all()) {
+            if (!NetworkGraph.sameIdentity(network, member)) continue;
+            StorageRecord record = member.storages().get(payload.text());
+            if (record != null) record.setPriority(payload.intValue());
         }
     }
 
-    private static void setFilter(StorageNetwork network, C2STerminalPayload payload) {
-        StorageRecord record = network.storages().get(payload.text());
+    private static void setFilter(net.minecraft.server.MinecraftServer server, StorageNetwork network, C2STerminalPayload payload) {
+        StorageRecord record = null;
+        for (StorageNetwork member : NetworkSavedData.get(server).all()) {
+            if (NetworkGraph.sameIdentity(network, member) && member.storages().containsKey(payload.text())) {
+                record = member.storages().get(payload.text());
+                break;
+            }
+        }
         if (record != null && payload.filter() != null) {
             StorageFilter incoming = payload.filter();
             StorageFilter current = record.filter();
@@ -316,6 +379,23 @@ public final class ServerPayloadHandler {
             current.setMaxCount(incoming.maxCount());
             current.setMinCount(incoming.minCount());
             current.setApplyOnExtract(incoming.applyOnExtract());
+        }
+        if (record != null && payload.filter() != null) {
+            for (StorageNetwork member : NetworkSavedData.get(server).all()) {
+                if (!NetworkGraph.sameIdentity(network, member)) continue;
+                StorageRecord duplicate = member.storages().get(payload.text());
+                if (duplicate == null || duplicate == record) continue;
+                StorageFilter copy = StorageFilter.load(record.filter().save());
+                duplicate.filter().allowItems().clear(); duplicate.filter().allowItems().addAll(copy.allowItems());
+                duplicate.filter().denyItems().clear(); duplicate.filter().denyItems().addAll(copy.denyItems());
+                duplicate.filter().allowTags().clear(); duplicate.filter().allowTags().addAll(copy.allowTags());
+                duplicate.filter().denyTags().clear(); duplicate.filter().denyTags().addAll(copy.denyTags());
+                duplicate.filter().allowMods().clear(); duplicate.filter().allowMods().addAll(copy.allowMods());
+                duplicate.filter().denyMods().clear(); duplicate.filter().denyMods().addAll(copy.denyMods());
+                duplicate.filter().setMaxCount(copy.maxCount());
+                duplicate.filter().setMinCount(copy.minCount());
+                duplicate.filter().setApplyOnExtract(copy.applyOnExtract());
+            }
         }
     }
 
