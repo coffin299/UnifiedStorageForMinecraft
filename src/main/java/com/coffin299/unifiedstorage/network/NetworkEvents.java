@@ -4,6 +4,7 @@ import com.coffin299.unifiedstorage.UnifiedStorage;
 import com.coffin299.unifiedstorage.storage.StorageLinkService;
 import com.coffin299.unifiedstorage.storage.StorageNameService;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -55,11 +56,21 @@ public final class NetworkEvents {
     public static void onChunkLoad(ChunkEvent.Load event) {
         // 未ロードだったストレージは、チャンクが読まれた時点で名前を付ける
         if (event.getLevel() instanceof ServerLevel level) {
-            StorageNameService.applyChunk(level, event.getChunk().getPos());
-            // 読込時点で消えていた登録だけ外し、変わったときだけ色を送り直す
-            if (StorageLinkService.dropMissingLoaded(level)) {
-                NetworkOverlayService.syncDimension(level);
+            ChunkPos chunkPos = event.getChunk().getPos();
+            if (!level.getServer().isSameThread()) {
+                // チャンクのイベントスレッドから SavedData / LinkedHashMap を触らない。
+                level.getServer().execute(() -> processChunkLoad(level, chunkPos));
+                return;
             }
+            processChunkLoad(level, chunkPos);
+        }
+    }
+
+    private static void processChunkLoad(ServerLevel level, ChunkPos chunkPos) {
+        StorageNameService.applyChunk(level, chunkPos);
+        // 読込時点で消えていた登録だけ外し、変わったときだけ色を送り直す
+        if (StorageLinkService.dropMissingLoaded(level)) {
+            NetworkOverlayService.syncDimension(level);
         }
     }
 

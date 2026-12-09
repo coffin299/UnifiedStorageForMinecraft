@@ -244,6 +244,44 @@ public final class UnifiedStorageGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
+    public static void chunkNameSyncUsesStableSnapshots(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos controllerA = new BlockPos(1, 1, 1);
+        BlockPos controllerB = new BlockPos(5, 1, 1);
+        BlockPos chestA = new BlockPos(2, 1, 1);
+        BlockPos chestB = new BlockPos(6, 1, 1);
+        helper.setBlock(controllerA, ModBlocks.STORAGE_CONTROLLER.get());
+        helper.setBlock(controllerB, ModBlocks.STORAGE_CONTROLLER.get());
+        helper.setBlock(chestA, Blocks.CHEST);
+        helper.setBlock(chestB, Blocks.CHEST);
+        StorageNetwork networkA = NetworkLookup.findByController(level.getServer(), level.dimension().location(), helper.absolutePos(controllerA));
+        StorageNetwork networkB = NetworkLookup.findByController(level.getServer(), level.dimension().location(), helper.absolutePos(controllerB));
+        networkA.setName("Alpha");
+        networkB.setName("Beta");
+        StorageRecord recordA = record(level, helper.absolutePos(chestA));
+        StorageRecord recordB = record(level, helper.absolutePos(chestB));
+        networkA.storages().put(recordA.identityKey(), recordA);
+        networkB.storages().put(recordB.identityKey(), recordB);
+
+        // 同じチャンクの名前適用を連続実行し、ネットワークが複数でも走査が安定することを確認
+        var loadedNetworks = NetworkSavedData.get(level.getServer()).all();
+        NetworkSavedData.get(level.getServer()).remove(networkB.id());
+        helper.assertTrue(loadedNetworks.contains(networkB), "all() must return a stable snapshot");
+        NetworkSavedData.get(level.getServer()).put(networkB);
+        var chunkPos = new net.minecraft.world.level.ChunkPos(helper.absolutePos(chestA));
+        for (int i = 0; i < 5; i++) {
+            StorageNameService.applyChunk(level, chunkPos);
+        }
+        // チャンク名同期の合間に登録解除・再登録しても次の走査が安定する
+        helper.assertTrue(StorageLinkService.unlinkKey(level, networkA, recordA.identityKey()), "unlink during repeated sync failed");
+        networkA.storages().put(recordA.identityKey(), recordA);
+        StorageNameService.applyChunk(level, chunkPos);
+        helper.assertTrue("Alpha".equals(((ChestBlockEntity) helper.getBlockEntity(chestA)).getCustomName().getString()), "first network name missing");
+        helper.assertTrue("Beta".equals(((ChestBlockEntity) helper.getBlockEntity(chestB)).getCustomName().getString()), "second network name missing");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
     public static void brokenChestDropsLink(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos controller = new BlockPos(1, 1, 1);
@@ -298,6 +336,30 @@ public final class UnifiedStorageGameTests {
         );
         helper.assertTrue(removed, "unlink missed covering records");
         helper.assertTrue(network.storages().isEmpty(), "unlink left overlay records");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void breakingDoubleChestKeepsRemainingSideLinked(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos controller = new BlockPos(1, 1, 1);
+        BlockPos left = new BlockPos(2, 1, 1);
+        BlockPos right = new BlockPos(3, 1, 1);
+        helper.setBlock(controller, ModBlocks.STORAGE_CONTROLLER.get());
+        helper.setBlock(left, Blocks.CHEST.defaultBlockState()
+                .setValue(ChestBlock.FACING, Direction.NORTH)
+                .setValue(ChestBlock.TYPE, ChestType.LEFT));
+        helper.setBlock(right, Blocks.CHEST.defaultBlockState()
+                .setValue(ChestBlock.FACING, Direction.NORTH)
+                .setValue(ChestBlock.TYPE, ChestType.RIGHT));
+        StorageNetwork network = NetworkLookup.findByController(level.getServer(), level.dimension().location(), helper.absolutePos(controller));
+        StorageRecord record = record(level, helper.absolutePos(left));
+        network.storages().put(record.identityKey(), record);
+        StorageLinkService.onImminentBreak(level, helper.absolutePos(left));
+        helper.setBlock(left, Blocks.AIR);
+        helper.assertTrue(network.storages().size() == 1, "remaining half should stay registered");
+        StorageRecord moved = network.storages().values().iterator().next();
+        helper.assertTrue(moved.pos().equals(helper.absolutePos(right)), "link should move to remaining half");
         helper.succeed();
     }
 

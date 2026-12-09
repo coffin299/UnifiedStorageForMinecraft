@@ -14,7 +14,6 @@ import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -120,7 +119,7 @@ public final class StorageLinkService {
         boolean changed = false;
         for (StorageNetwork network : NetworkSavedData.get(level.getServer()).all()) {
             // このディメンションの登録だけ対象にする
-            List<StorageRecord> records = new ArrayList<>(network.storages().values());
+            List<StorageRecord> records = network.storageSnapshot();
             for (StorageRecord record : records) {
                 if (!record.dimension().equals(dimension)) {
                     continue;
@@ -147,7 +146,7 @@ public final class StorageLinkService {
         boolean changed = false;
         for (StorageNetwork network : NetworkSavedData.get(server).all()) {
             // 走査中の削除に備えてコピーする
-            List<StorageRecord> records = new ArrayList<>(network.storages().values());
+            List<StorageRecord> records = network.storageSnapshot();
             for (StorageRecord record : records) {
                 if (!record.dimension().equals(dimension)) {
                     continue;
@@ -186,7 +185,7 @@ public final class StorageLinkService {
         }
         if (partnerAlive) {
             // 登録座標だけ消えたので、残った相方へ登録を移す
-            rebind(level, network, record, partner);
+            rebind(level, network, record, partner, imminentBreak);
             return true;
         }
         // 残るストレージが無いので登録を外す
@@ -242,8 +241,10 @@ public final class StorageLinkService {
         return stored.relative(ChestBlock.getConnectedDirection(state)).immutable();
     }
 
-    private static void rebind(ServerLevel level, StorageNetwork network, StorageRecord record, BlockPos keep) {
-        BlockPos canonical = DoubleChestNormalizer.canonicalPos(level, keep);
+    private static void rebind(ServerLevel level, StorageNetwork network, StorageRecord record, BlockPos keep, boolean imminentBreak) {
+        // 破壊前イベントでは壊れる側もまだワールド上にあるため、正規化すると
+        // 消える側へ戻ってしまう。破壊予定時は残る側をそのまま登録する。
+        BlockPos canonical = imminentBreak ? keep.immutable() : DoubleChestNormalizer.canonicalPos(level, keep);
         StorageRecord moved = new StorageRecord(
                 record.dimension(),
                 canonical,
@@ -271,7 +272,7 @@ public final class StorageLinkService {
 
     private static boolean unlinkFromNetwork(ServerLevel level, StorageNetwork network, Set<BlockPos> coverage) {
         boolean removed = false;
-        List<StorageRecord> records = new ArrayList<>(network.storages().values());
+        List<StorageRecord> records = network.storageSnapshot();
         for (StorageRecord record : records) {
             if (!record.dimension().equals(level.dimension().location())) {
                 continue;

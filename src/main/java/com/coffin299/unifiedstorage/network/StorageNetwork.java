@@ -87,6 +87,14 @@ public final class StorageNetwork {
         return this.storages;
     }
 
+    /**
+     * サーバースレッド上で取得したストレージ登録の走査用スナップショット。
+     * 登録Mapはサーバースレッド専用なので、呼び出し側も同スレッドで取得すること。
+     */
+    public List<StorageRecord> storageSnapshot() {
+        return new ArrayList<>(this.storages.values());
+    }
+
     public Map<String, DeviceRecord> terminals() {
         return this.terminals;
     }

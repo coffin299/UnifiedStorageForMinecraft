@@ -69,7 +69,11 @@ public final class StorageNameService {
      * ネットワーク名変更後、読み込み済みストレージの名前を揃える。
      */
     public static void applyNetwork(MinecraftServer server, StorageNetwork network) {
-        for (StorageRecord record : network.storages().values()) {
+        if (!server.isSameThread()) {
+            server.execute(() -> applyNetwork(server, network));
+            return;
+        }
+        for (StorageRecord record : network.storageSnapshot()) {
             ServerLevel level = levelOf(server, record);
             if (level != null) {
                 apply(level, network, record);
@@ -82,8 +86,13 @@ public final class StorageNameService {
      * ログインや次元移動時に、読み込み済みチャンクの名前を揃える。
      */
     public static void applyLoaded(ServerLevel level) {
+        MinecraftServer server = level.getServer();
+        if (!server.isSameThread()) {
+            server.execute(() -> applyLoaded(level));
+            return;
+        }
         for (StorageNetwork network : NetworkSavedData.get(level.getServer()).all()) {
-            for (StorageRecord record : network.storages().values()) {
+            for (StorageRecord record : network.storageSnapshot()) {
                 if (!record.dimension().equals(level.dimension().location())) {
                     continue;
                 }
@@ -99,9 +108,15 @@ public final class StorageNameService {
      * チャンク読み込み時に、そのチャンク内の登録ストレージへ名前を付ける。
      */
     public static void applyChunk(ServerLevel level, ChunkPos chunkPos) {
+        MinecraftServer server = level.getServer();
+        if (!server.isSameThread()) {
+            ChunkPos immutablePos = new ChunkPos(chunkPos.x, chunkPos.z);
+            server.execute(() -> applyChunk(level, immutablePos));
+            return;
+        }
         boolean changed = false;
         for (StorageNetwork network : NetworkSavedData.get(level.getServer()).all()) {
-            for (StorageRecord record : network.storages().values()) {
+            for (StorageRecord record : network.storageSnapshot()) {
                 if (!record.dimension().equals(level.dimension().location())) {
                     continue;
                 }

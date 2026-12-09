@@ -8,8 +8,9 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
 
-import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -53,7 +54,9 @@ public final class NetworkSavedData extends SavedData {
     }
 
     public Collection<StorageNetwork> all() {
-        return this.networks.values();
+        // 内部 LinkedHashMap のビューを公開すると、呼び出し側の走査中に
+        // put/remove された際 CME になる。呼び出し元の走査用にコピーを返す。
+        return List.copyOf(this.networks.values());
     }
 
     public void put(StorageNetwork network) {
